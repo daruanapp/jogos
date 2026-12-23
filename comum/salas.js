@@ -124,10 +124,10 @@ export async function conectar({ config, jogo, lugares = 2 }) {
     const base = raiz(codigo);
     const cache = new Map();
     const soltar = [];
-    let ouvinte = null, seq = 0, estado = null, jogadores = null, presenca = {}, individuais = {}, conectado = false, ativa = true, diferenca = 0;
+    let ouvinte = null, seq = 0, estado = null, jogadores = null, presenca = {}, individuais = {}, conectado = false, ativa = true, diferenca = 0, lido = false;
 
     const avisar = () => {
-      if (!ativa || !ouvinte || !jogadores) return;
+      if (!ativa || !ouvinte || !jogadores || !lido) return; // só avisa quando já sabe como a mesa está
       ouvinte({
         jogadores: Array.from({ length: lugares }, (_, i) => (jogadores[i] ? { nome: jogadores[i].nome, online: i === lugar ? conectado : !!presenca?.[i] } : null)),
         individuais: Array.from({ length: lugares }, (_, i) => individuais?.[i] ?? null),
@@ -141,7 +141,7 @@ export async function conectar({ config, jogo, lugares = 2 }) {
       ouvir(`${base}/jogadores`, (v) => { jogadores = v; });
       ouvir(`${base}/presenca`, (v) => { presenca = v || {}; });
       ouvir(`${base}/individual`, (v) => { individuais = v || {}; });
-      ouvir(`${base}/publico`, (v) => { seq = v?.seq || 0; estado = v ? JSON.parse(v.j) : null; });
+      ouvir(`${base}/publico`, (v) => { lido = true; seq = v?.seq || 0; estado = v ? JSON.parse(v.j) : null; });
       soltar.push(D.onValue(D.ref(db, '.info/serverTimeOffset'), (s) => { diferenca = s.val() || 0; }));
       ouvir('.info/connected', (v) => {
         conectado = !!v;

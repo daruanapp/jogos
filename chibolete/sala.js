@@ -16,7 +16,7 @@ const guarda = {
 };
 
 let conexao = null, sala = null, E = null, jogadores = [], individuais = [], conectado = false;
-let segredos = new Map(), chaveTela = '', segurando = false, pendente = false, ocupado = false, tique = 0, erro = '', suspeito = null, local = null;
+let segredos = new Map(), chaveTela = '', ultimaTela = '', segurando = false, pendente = false, ocupado = false, tique = 0, erro = '', suspeito = null, local = null;
 let config = { espias: 0, minutos: 0, rodadas: 5, fora: new Set() }, ajustando = false;
 
 const salas = () => (conexao ||= conectar({ config: firebaseConfig, jogo: 'chibolete', lugares: LUGARES }).catch((e) => { conexao = null; throw e; }));
@@ -300,7 +300,9 @@ function desenhar() {
   pendente = false;
   const nome = !E || ajustando ? 'lobby' : !naPartida() && !['fim', 'podio'].includes(E.fase) ? 'espera' : E.fase;
   const chave = `${nome}.${E ? `${E.partida}.${E.rodada}.${E.nv}.${E.palpites.length}` : ''}`, y = scrollY;
-  app.innerHTML = T[nome]();
+  const html = T[nome]();
+  if (html === ultimaTela && chave === chaveTela) return; // nada mudou: um toque em andamento não se perde
+  ultimaTela = html; app.innerHTML = html;
   if (chave !== chaveTela) { scrollTo(0, 0); $('h1', app)?.focus({ preventScroll: true }); } else scrollTo(0, y);
   chaveTela = chave;
   clearInterval(tique);

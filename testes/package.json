@@ -5,6 +5,7 @@
     "regras": "node --test regras.test.mjs regras-banco.test.mjs fim-de-rodada.test.mjs",
     "salomao": "node fim-de-rodada.mjs && node salomao.mjs",
     "chibolete": "node chibolete.mjs",
+    "joio": "node joio.mjs",
     "menu": "node menu.mjs"
   },
   "devDependencies": { "firebase": "13.5.1", "playwright": "1.63.0", "targaryen": "3.1.0", "ws": "8.23.4" }

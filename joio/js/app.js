@@ -4,7 +4,10 @@
   const J = window.JOIO, T = window.JOIO_TEXTOS;
   let armazem = null;
   try { armazem = window.sessionStorage; } catch (e) { /* bloqueado: segue só em memória */ }
-  const sessao = new J.Sessao(armazem);
+  let sessao = new J.Sessao(armazem);
+  /* Modo com sala (js/sala.js). Sem sala aberta, tudo aqui funciona como sempre. */
+  const SALA = () => (window.JOIO_SALA && window.JOIO_SALA.narrando() ? window.JOIO_SALA : null);
+  const noCelular = (id) => { const x = SALA(); return !!x && x.tem(id); };
 
   /* Estado só da tela: nunca é gravado. */
   const limpo = () => ({ sel: [], resp: null, modo: null });
@@ -176,7 +179,7 @@
     }
     const msg = s.players.length >= 5 && v.erros.length ? `<ul class="faixa mal">${v.erros.map((x) => `<li>${e(x)}</li>`).join('')}</ul>` : '';
     const avs = v.avisos.length && s.players.length >= 5 ? `<ul class="faixa">${v.avisos.map((x) => `<li>${e(x)}</li>`).join('')}</ul>` : '';
-    return `<div class="corpo pilha">${cab('foco', 'Monte a roda', s.players.length < 5 ? 'Adicione as pessoas na ordem em que estão sentadas, com a ficha que cada uma recebeu.' : 'Toque em uma ficha para editar, mover ou remover.')}${J.sugestao(s) ? cartaoSugestao(s) + cont : cont + cartaoSugestao(s)}${cfg ? `<div>${cfg}</div>` : ''}${msg}${avs}</div>
+    return `<div class="corpo pilha">${cab('foco', 'Monte a roda', s.players.length < 5 ? 'Adicione as pessoas na ordem em que estão sentadas, com a ficha que cada uma recebeu.' : 'Toque em uma ficha para editar, mover ou remover.')}${J.sugestao(s) ? cartaoSugestao(s) + cont : cont + cartaoSugestao(s)}${cfg ? `<div>${cfg}</div>` : ''}${msg}${avs}${SALA() ? SALA().noPreparo() : ''}</div>
       ${acoes(`${bt('Adicionar jogador', 'abrirAdicionar', {}, v.pronto ? '' : 'cheio', s.players.length >= 15 ? 'disabled' : '')}${bt('Iniciar', 'abrirInicio', {}, v.pronto ? 'cheio' : '', v.pronto ? '' : 'disabled')}`)}`;
   }
 
@@ -201,7 +204,8 @@
     else if (!a.ativo && a.tipo !== 'equipe' && a.tipo !== 'falsa_equipe' && a.tipo !== 'sucessao') alerta = a.tipo === 'livro' ? 'Está distraído: o acesso ao livro falha. Não mostre o livro.' : a.roleId === 'perseguidor' ? 'Está distraído. Mantenha a encenação.' : ['alvo', 'ataque'].includes(a.tipo) ? 'Está distraído: a ação falha. Deixe escolher e não avise.' : 'Está distraído: a resposta é sua e pode ser verdadeira ou falsa.';
     const concluir = (ok, txt) => bt(txt || 'Próxima ação', 'concluir', {}, 'cheio', ok ? '' : 'disabled');
     const passar = () => (J.podePassar(a) && !ui.sel.length ? bt('Passar a vez', 'passar') : '');
-    const mostrar = (ok) => bt('Mostrar', 'mostrarPasso', {}, '', ok ? '' : 'disabled');
+    const cel = noCelular(a.playerId);
+    const mostrar = (ok) => bt(cel ? 'Enviar' : 'Mostrar', 'mostrarPasso', {}, '', ok ? '' : 'disabled');
 
     if (a.tipo === 'equipe' || a.tipo === 'sucessao') {
       const al = aliados(s, p);
@@ -209,23 +213,23 @@
       if (r === 'inimigo') corpo += `<p>Blefes: <b>${s.enemyBluffs.map(nomeP).join(', ')}</b></p>`;
       const pers = J.comPapel(s, 'perseguidor');
       if (r === 'inimigo' && pers && pers.alive) corpo += `<p>Perseguidor: <b>${N(pers.id)}</b></p>`;
-      pe = mostrar(true) + concluir(true);
+      pe = (cel ? '' : mostrar(true)) + concluir(true);
     } else if (a.tipo === 'falsa_equipe') {
       corpo = `<p>${s.fakeAllies.length ? `Falsos aliados: <b>${s.fakeAllies.map((x) => N(x.playerId) + (x.roleId ? ` (${nomeP(x.roleId)})` : '')).join(', ')}</b>` : 'Sem falsos aliados nesta mesa.'}</p>${s.pursuerBluffs.length ? `<p>Blefes fictícios: <b>${s.pursuerBluffs.map(nomeP).join(', ')}</b></p>` : ''}`;
-      pe = mostrar(true) + concluir(true);
+      pe = (cel ? '' : mostrar(true)) + concluir(true);
     } else if (a.tipo === 'alvo') {
       corpo = escolhidos(esc.dica); pe = passar() + concluir(ui.sel.length === 1, 'Confirmar');
     } else if (a.tipo === 'ataque') {
       const pg = J.comPapel(s, 'perseguidor');
       if (pg && pg.alive && !s.pursuerTargetId) corpo += '<p class="faixa">O Perseguidor não escolheu ninguém. Informe o Inimigo.</p>';
-      if (s.pursuerTargetId) corpo += `<p class="faixa">O Perseguidor escolheu <b>${N(s.pursuerTargetId)}</b>. Informe o Inimigo antes do ataque. <button type="button" class="chip" style="margin-top:8px" ${at('mostrarAlvoPers')}>Mostrar ao Inimigo</button></p>`;
+      if (s.pursuerTargetId) corpo += `<p class="faixa">O Perseguidor escolheu <b>${N(s.pursuerTargetId)}</b>. Informe o Inimigo antes do ataque. ${cel ? '' : `<button type="button" class="chip" style="margin-top:8px" ${at('mostrarAlvoPers')}>Mostrar ao Inimigo</button>`}</p>`;
       const marcado = s.enemyTargetId;
       if (marcado && (!ui.sel.length || ui.sel[0] === marcado)) {
         corpo += `<p>Alvo marcado: <b>${N(marcado)}</b></p><p class="nota">Para trocar, toque em outra ficha. A morte só acontece ao resolver.</p>`; pe = bt('Resolver ataque', 'concluir', {}, 'mal');
       } else { corpo += escolhidos(esc.dica); pe = passar() + bt('Marcar alvo', 'marcarAlvo', {}, 'cheio', ui.sel.length ? '' : 'disabled'); }
     } else if (a.tipo === 'livro') {
       corpo = a.ativo ? '<p>O jogador verá o livro completo, sem poder mexer em nada.</p>' : '';
-      pe = bt('Abrir livro', 'abrirLivro', {}, '', a.ativo ? '' : 'disabled') + concluir(true);
+      pe = (cel ? '' : bt('Abrir livro', 'abrirLivro', {}, '', a.ativo ? '' : 'disabled')) + concluir(true);
     } else if (a.tipo === 'dupla') {
       const op = J.opcoesVerdadeiras(s, r), livre = !a.ativo || (r !== 'escriba' && !op.length), aus = ui.resp && ui.resp.ausente;
       const papeis = livre ? J.PERSONAGENS.filter((x) => x.categoria === J.CATEGORIA_REVELADA[r]).map((x) => x.id) : op.map((x) => x.roleId);
@@ -262,7 +266,7 @@
     const instr = T.instrucao[a.tipo] || T.instrucao[r], k = todos.findIndex((x) => x.id === a.id) + 1;
     const tit = a.tipo === 'sucessao' ? 'Novo Inimigo' : a.tipo === 'falsa_equipe' ? 'Perseguidor' : nomeP(r);
     return `<div class="corpo pilha"><div class="quem">${img(a.tipo === 'falsa_equipe' ? 'perseguidor' : r)}<div><span class="passo">Passo ${k} de ${todos.length}${a.tipo === 'equipe' ? ' • equipe do mal' : ''}</span><h2 id="foco" tabindex="-1">${tit}</h2><b>${N(p.id)}</b></div></div>
-      ${alerta ? `<p class="faixa mal">${alerta}</p>` : ''}${ui.sel.length || s.enemyTargetId ? '' : `<p>${instr}</p>`}${corpo}${resumoAtaque(s)}</div>${acoes(pe)}`;
+      ${alerta ? `<p class="faixa mal">${alerta}</p>` : ''}${ui.sel.length || s.enemyTargetId ? '' : `<p>${instr}</p>`}${corpo}${cel ? SALA().noPasso(a) : ''}${resumoAtaque(s)}</div>${acoes(pe)}`;
   }
   const simNao = (t, certo) => `<div class="chips">${[true, false].map((v) => `<button type="button" class="chip" aria-pressed="${ui.resp === v}" ${at('respBool', { v })}>${v ? t[0] : t[1]}${v === certo ? ' (verdadeiro)' : ''}</button>`).join('')}</div>`;
   const aliados = (s, p) => J.vivos(s).filter((x) => x.id !== p.id && J.realAlignment(x) === 'evil');
@@ -286,12 +290,12 @@
       .map(([r, d]) => `<div class="linha"><div class="quem" style="gap:8px"><img src="${J.papel[r].imagem}" alt="" style="width:44px;height:44px"><div><b>${nomeP(r)}</b><p class="nota">${N(d.player.id)}${d.aparente ? ' • Neófito, sem efeito' : d.ativo ? '' : ' • distraído'}</p></div></div>${bt('Usar', r === 'anjo' ? 'modoAnjo' : 'abrirInterpretar')}</div>`).join('');
     if (pend) {
       const quem = `<b>${N(pend.byId)}</b> indicou <b>${N(pend.targetId)}</b>`;
-      if (!pend.voting) return `<div class="corpo pilha">${cab('foco', 'Indicação e defesa')}<p>${quem}.</p><p class="nota">Quem indicou explica a suspeita. Quem foi indicado pode se defender.</p>${poderes}</div>${acoes(bt('Abrir votação', 'abrirVotacao', {}, 'cheio'))}`;
+      if (!pend.voting) return `<div class="corpo pilha">${cab('foco', 'Indicação e defesa')}<p>${quem}.</p><p class="nota">Quem indicou explica a suspeita. Quem foi indicado pode se defender.</p>${SALA() ? SALA().antesDoRelogio() : ''}${poderes}</div>${acoes(bt(SALA() ? 'Iniciar o relógio' : 'Abrir votação', 'abrirVotacao', {}, 'cheio'))}`;
       const r = J.contarVotos(s), ced = J.cedulas(s), preso = J.voteDoServo(s);
-      return `<div class="corpo pilha">${cab('foco', 'Votação', quem)}<div class="placar" aria-live="polite"><b>${r.total}</b><span>de ${r.minimo} necessários${r.valida ? ' • válida' : ''}</span></div>
+      return `<div class="corpo pilha">${cab('foco', 'Votação', quem)}<div class="placar" aria-live="polite"><b>${r.total}</b><span>de ${r.minimo} necessários${r.valida ? ' • válida' : ''}</span></div>${SALA() ? SALA().noRelogio() : ''}
         ${preso && preso.semAlvo ? '<p class="faixa mal">O Servo está ativo, mas ninguém está marcado como seguido. Use Mais, Corrigir, antes de confirmar.</p>' : ''}
         <div class="votos">${ced.map((c) => `<button type="button" class="voto" aria-pressed="${c.sim}" ${c.pode ? '' : 'disabled'} ${at('votar', { id: c.id })}><span>${N(c.id)}${c.tipo === 'servo' ? `<small>Copia ${c.seguidoId ? N(c.seguidoId) : 'ninguém'}</small>` : c.tipo === 'testemunho' ? '<small>Gasta o Último Testemunho</small>' : c.tipo === 'gasto' ? '<small>Carta já usada</small>' : ''}</span><b>${c.sim ? 'SIM' : ''}</b></button>`).join('')}</div>${poderes}</div>
-        ${acoes(bt('Limpar', 'limparVotos', {}, '', r.total ? '' : 'disabled') + bt('Confirmar votação', 'confirmarVotacao', {}, 'cheio'))}`;
+        ${acoes(bt('Limpar', 'limparVotos', {}, '', r.total ? '' : 'disabled') + bt('Confirmar votação', 'confirmarVotacao', {}, 'cheio', SALA() && SALA().relogioCorrendo() ? 'disabled' : ''))}`;
     }
     const d = J.situacaoDoDia(s), podeInd = J.vivos(s).some((p) => !s.nominatedBy.includes(p.id)) && J.vivos(s).some((p) => !s.nominatedTo.includes(p.id));
     const votos = s.dayNominations.map((v) => `<div class="linha"><div><b>${N(v.targetId)}: ${v.total} ${v.total === 1 ? 'voto' : 'votos'}</b><p class="nota">Indicado por ${N(v.byId)} • mínimo ${v.threshold}${v.voters.length ? `<br>SIM: ${v.voters.map((x) => N(x) + (v.testimonies.includes(x) ? ' (carta)' : '')).join(', ')}` : ''}</p></div><span class="nota">${v.discarded ? 'Descartada' : v.valid ? 'Válida' : 'Inválida'}</span></div>`).join('');
@@ -399,7 +403,7 @@
       return { t: 'Corrigir a partida', h };
     },
     mais(f, s) {
-      return { t: 'Mais opções', h: `<div class="pilha">${s.phase === 'night' ? bt('Ver roteiro desta noite', 'abrirRoteiro') : ''}${bt(ui.zoom ? 'Reduzir a roda' : 'Ampliar a roda', 'zoom')}${bt('Ler prólogo', 'prologo')}${s.phase === 'setup' ? '' : bt('Corrigir a partida', 'abrirCorrecao')}${bt('Encerrar e apagar partida', 'abrirNova', {}, 'mal')}</div><p class="nota">A partida fica só nesta aba. Quem tiver acesso ao aparelho pode vê-la: oculte o grimório ao largá-lo.</p>` };
+      return { t: 'Mais opções', h: `<div class="pilha">${SALA() ? bt(`Ver a sala ${SALA().codigo()}`, 'salaInfo') : ''}${s.phase === 'night' ? bt('Ver roteiro desta noite', 'abrirRoteiro') : ''}${bt(ui.zoom ? 'Reduzir a roda' : 'Ampliar a roda', 'zoom')}${bt('Ler prólogo', 'prologo')}${s.phase === 'setup' ? '' : bt('Corrigir a partida', 'abrirCorrecao')}${bt(SALA() ? 'Encerrar e voltar para a sala' : 'Encerrar e apagar partida', 'abrirNova', {}, 'mal')}</div><p class="nota">A partida fica só nesta aba. Quem tiver acesso ao aparelho pode vê-la: oculte o grimório ao largá-lo.</p>` };
     },
     roteiro(f, s) { return { t: `Roteiro da ${faseTxt(s).toLowerCase()}`, h: `<ol class="num">${J.passosDaNoite(s).map((a) => `<li class="${a.feito ? 'feito' : ''}"><b>${a.tipo === 'sucessao' ? 'Novo Inimigo' : nomeP(a.roleId)}${a.tipo === 'equipe' ? ' (equipe do mal)' : ''}</b>${N(a.playerId)}${a.aparente ? ' • Neófito' : ''}${a.feito ? ' • feito' : ''}</li>`).join('')}</ol>` }; },
     nova() { return { t: 'Encerrar partida', h: '<p>Todos os dados desta partida serão apagados, inclusive o que permite desfazer. Nada fica guardado.</p>', pe: bt('Voltar', 'fechar') + bt('Apagar tudo', 'apagar', {}, 'mal') }; },
@@ -461,7 +465,7 @@
 
   /* ───────────── desenho ───────────── */
   const app = document.getElementById('app');
-  const inicioHTML = () => `<main class="inicio"><img src="assets/identidade/capa.webp" alt="Capa de JOIO: O mal cresce entre nós. Um jogo de dedução social, 5 a 15 jogadores mais narrador, 23 personagens."><div class="lado"><h1>Grimório do Narrador</h1><p>Conduza a partida neste aparelho. Os jogadores não precisam de celular.</p>${sessao.estado ? bt('Continuar partida', 'continuar', {}, 'ouro') : bt('Nova partida', 'novaPartida', {}, 'ouro')}<div class="par">${bt('Personagens', 'guia', {}, 'claro')}${bt('Prólogo', 'prologo', {}, 'claro')}</div><a class="outros" href="../">Outros jogos</a></div></main>`;
+  const inicioHTML = () => `<main class="inicio"><img src="assets/identidade/capa.webp" alt="Capa de JOIO: O mal cresce entre nós. Um jogo de dedução social, 5 a 15 jogadores mais narrador, 23 personagens."><div class="lado"><h1>Grimório do Narrador</h1><p>Conduza a partida neste aparelho. Os jogadores podem usar o celular ou não.</p>${sessao.estado ? bt('Continuar partida', 'continuar', {}, 'ouro') : bt('Só com o celular do narrador', 'novaPartida', {}, 'ouro')}${bt('Cada um no seu celular', 'sala', {}, 'claro cheia-larga')}<div class="par">${bt('Personagens', 'guia', {}, 'claro')}${bt('Prólogo', 'prologo', {}, 'claro')}</div><a class="outros" href="../">Outros jogos</a></div></main>`;
   const mesaHTML = (s) => `<nav class="barra" aria-label="Ferramentas"><button type="button" ${at('desfazer')} ${sessao.pilha.length ? '' : 'disabled'}>Desfazer</button><button type="button" ${at('lista')}>${ui.lista ? 'Roda' : 'Lista'}</button><button type="button" ${at('guia')}>Guia</button><button type="button" ${at('mais')}>Mais</button><button type="button" class="oc" ${at('ocultar')}>Ocultar</button></nav><main class="mesa">${ui.lista ? listaHTML(s) : rodaHTML(s)}<section class="papel" aria-label="Ação atual">${painel(s)}</section></main>`;
 
   let chaveFoco = '';
@@ -470,6 +474,7 @@
     const miolo = app.querySelector('.miolo'), topo = miolo ? miolo.scrollTop : 0, folhaAntes = app.dataset.folha, papelEl = app.querySelector('.papel'), tp = papelEl ? papelEl.scrollTop : 0;
     const cheia = telaCheia();
     // Com a tela oculta ou um cartão aberto, a roda nem é desenhada: nada vaza por trás.
+    if (window.JOIO_SALA && window.JOIO_SALA.ocupaTela()) { app.innerHTML = ''; window.JOIO_SALA.aoDesenhar(); return; }
     app.innerHTML = cheia || ((ui.tela === 'inicio' || !s ? inicioHTML() : mesaHTML(s)) + folhaHTML());
     const fnome = ui.folha && !cheia ? ui.folha.tipo + (ui.folha.id || '') : '';
     app.dataset.folha = fnome;
@@ -489,6 +494,7 @@
       if (k) { const el = app.querySelector(k); if (el) el.focus({ preventScroll: true }); }
       const pn = app.querySelector('.papel'); if (pn) pn.scrollTop = tp;
     }
+    if (SALA()) SALA().aoDesenhar();
   }
   const seletor = (el) => '[data-a="' + el.dataset.a + '"]' + ['id', 'papel', 'dir', 'k', 'n', 'v', 'campo', 'marca', 'tipo', 'direcao'].filter((x) => el.dataset[x] !== undefined).map((x) => `[data-${x}="${CSS.escape(el.dataset[x])}"]`).join('');
   function filtrar() {
@@ -521,6 +527,8 @@
   }
 
   const A = {
+    sala() { if (window.JOIO_SALA) window.JOIO_SALA.entrada(); else aviso('Não consegui carregar o modo com sala. Confira sua internet.'); },
+    salaInfo() { ui.folha = null; SALA().mostrarInfo(); },
     novaPartida() { sessao.iniciar(); Object.assign(ui, limpo(), { tela: 'mesa', oculto: false, campos: {}, lista: false, zoom: false, folha: null }); },
     continuar() { ui.tela = 'mesa'; },
     fechar() { ui.folha = null; if (!ui.modo && S() && S().phase === 'day') ui.resp = null; },
@@ -530,7 +538,7 @@
     ocultar() { ui.oculto = true; }, mostrar() { ui.oculto = false; },
     desfazer() { const r = sessao.desfazer(); Object.assign(ui, limpo()); if (!ui.folha || ui.folha.tipo !== 'corrigir') ui.folha = null; aviso(r ? `Desfeito: ${r}.` : 'Não há o que desfazer.'); },
     abrirRoteiro() { folha('roteiro'); }, abrirNova() { folha('nova'); },
-    apagar() { sessao.apagar(); Object.assign(ui, limpo(), { tela: 'inicio', folha: null, cartao: null, campos: {} }); },
+    apagar() { if (SALA()) { ui.folha = null; return SALA().voltarAoLobby(); } sessao.apagar(); Object.assign(ui, limpo(), { tela: 'inicio', folha: null, cartao: null, campos: {} }); },
 
     /* preparação */
     abrirAdicionar() { ui.campos.nome = ''; folha('adicionar'); },
@@ -554,7 +562,7 @@
     aliado(d) { confirmarAliados((l) => (l.some((x) => x.playerId === d.id) ? l.filter((x) => x.playerId !== d.id) : [...l, { playerId: d.id, roleId: null }])); },
     aliadoPapel(d, el) { confirmarAliados((l) => { l.find((x) => x.playerId === d.id).roleId = el.value || null; return l; }); },
     abrirInicio() { folha('inicio'); },
-    iniciar() { if (fazer('iniciar', { confirmarPersonalizada: true }, 'início da partida')) ui.folha = null; },
+    iniciar() { if (SALA() && !SALA().podeIniciar()) return; if (fazer('iniciar', { confirmarPersonalizada: true }, 'início da partida')) ui.folha = null; },
 
     /* roda */
     ficha(d) {
@@ -579,7 +587,7 @@
     },
     respAusente() { ui.resp = ui.resp && ui.resp.ausente ? null : { ausente: true }; ui.sel = []; },
     respNum(d) { ui.resp = +d.n; }, respBool(d) { ui.resp = d.v === 'true'; },
-    mostrarPasso() { ui.cartao = { html: cartaoPasso() }; },
+    mostrarPasso() { if (noCelular(J.passoAtual(S()).playerId)) return SALA().enviarResposta(); ui.cartao = { html: cartaoPasso() }; },
     mostrarAlvoPers() { ui.cartao = { html: `<h2>O Perseguidor escolheu</h2><p class="nomes">${N(S().pursuerTargetId)}</p>` }; },
     abrirLivro() { ui.cartao = { livro: 'real' }; },
     marcarAlvo() { fazer('marcarAlvoInimigo', { id: ui.sel[0] }, 'alvo do Inimigo'); },
@@ -601,19 +609,19 @@
     anuncioDia() { const r = S().dayResult; ui.cartao = { publico: true, html: `<h2>Fim do dia ${S().round}</h2><p class="nomes">${r.playerId ? N(r.playerId) : 'Ninguém foi executado'}</p>${r.playerId ? '<p>foi executado.</p>' : ''}` }; },
     modoIndicar() { Object.assign(ui, limpo(), { modo: 'indicar' }); }, modoAnjo() { Object.assign(ui, limpo(), { modo: 'anjo' }); }, cancelarModo() { Object.assign(ui, limpo()); },
     indicar() { const [por, alvo] = ui.sel; fazer('indicar', { por, alvo }, `indicação de ${P(alvo).name}`); },
-    abrirVotacao() { fazer('iniciarVotacao'); },
+    abrirVotacao() { if (fazer('iniciarVotacao') && SALA()) SALA().iniciarRelogio(); },
     votar(d) { fazer('votar', { id: d.id }); }, limparVotos() { fazer('limparVotos'); },
     confirmarVotacao(d) { if (!d.ok && J.contarVotos(S()).testemunhos.length) return folha('cartas'); const n = P(S().pendingNomination.targetId).name; if (fazer('confirmarVotacao', {}, `votação contra ${n}`)) ui.folha = null; else ui.folha = null; },
     anjo() { const id = ui.sel[0], n = P(id).name; if (fazer('anjo', { id }, 'tentativa do Anjo') && S().phase !== 'finished') aviso(P(id).alive ? 'Nada aconteceu. A tentativa foi gasta.' : `${n} morreu. A partida continua.`); },
     abrirInterpretar() { Object.assign(ui, limpo()); ui.campos.frase = ''; folha('interpretar', { q: {} }); },
     consulta(d, el) { const q = ui.folha.q; q[d.campo] = el.value; if (d.campo === 'tipo') q.valor = ''; if (q.sobreId && q.tipo && q.valor && J.poderDeDia(S(), 'interpretar').ativo) ui.resp = J.verificarAfirmacao(S(), q); },
-    interpretar() { const r = ui.resp, f = campo('frase').trim(); if (fazer('interpretar', { verificavel: true, resposta: r, sobreId: ui.folha.q.sobreId }, 'Interpretar Línguas')) { ui.folha = null; ui.campos.frase = ''; ui.cartao = { html: `<h2>Interpretar Línguas</h2>${f ? `<p class="nomes" style="font-size:24px">“${e(f)}”</p>` : ''}<p class="grande" style="font-size:clamp(38px,12vw,76px)">${r ? 'VERDADEIRO' : 'FALSO'}</p>` }; } },
+    interpretar() { const r = ui.resp, f = campo('frase').trim(); if (fazer('interpretar', { verificavel: true, resposta: r, sobreId: ui.folha.q.sobreId }, 'Interpretar Línguas')) { ui.folha = null; ui.campos.frase = ''; ui.cartao = { html: `<h2>Interpretar Línguas</h2>${f ? `<p class="nomes" style="font-size:24px">“${e(f)}”</p>` : ''}<p class="grande" style="font-size:clamp(38px,12vw,76px)">${r ? 'VERDADEIRO' : 'FALSO'}</p>` }; if (SALA() && SALA().interpretou(r)) ui.cartao = null; } },
     abrirFimDia() { folha('fimDia'); },
     encerrarDia() { ui.folha = null; fazer('encerrarDia', {}, 'fim do dia'); },
     anoitecer() { fazer('anoitecer', {}, 'anoitecer'); },
 
     /* fim e correção */
-    mostrarResultado() { const s = S(), v = T.vitoria[s.winner]; ui.folha = null; ui.cartao = { publico: true, html: `<div class="final ${s.winner}" style="width:100%;padding:44px 20px"><h2 style="font-size:clamp(36px,11vw,64px)">${v.equipe}</h2><p style="font-size:20px">${v.frase}</p></div>` }; },
+    mostrarResultado() { if (SALA()) SALA().revelarFim(); const s = S(), v = T.vitoria[s.winner]; ui.folha = null; ui.cartao = { publico: true, html: `<div class="final ${s.winner}" style="width:100%;padding:44px 20px"><h2 style="font-size:clamp(36px,11vw,64px)">${v.equipe}</h2><p style="font-size:20px">${v.frase}</p></div>` }; },
     abrirRevelacao() { ui.folha = null; ui.cartao = { livro: 'fim' }; },
     abrirCorrecao(d) { ui.campos.motivo = ''; delete ui.campos.cnome; folha('corrigir', { id: d.id || '' }); },
     corrigirQuem(d, el) { ui.folha.id = el.value; ui.folha.trocar = false; delete ui.campos.cnome; },
@@ -649,6 +657,13 @@
   [...J.PERSONAGENS, ...J.REGRAS.marcadores].forEach((x) => { const i = new Image(); i.src = x.imagem; (window.JOIO_ARTES = window.JOIO_ARTES || []).push(i); });
 
   desenhar();
+
+  window.JOIO_APP = {
+    ui, S, P, N, e, bt, at, img, nomeP, fazer, aviso, A, limpo, aliados, desenhar, cartaoEquipe, figs,
+    get sessao() { return sessao; },
+    trocarSessao(onde, chave) { sessao = new J.Sessao(onde, chave); Object.assign(ui, limpo(), { tela: sessao.estado ? 'mesa' : 'inicio', folha: null, cartao: null, oculto: false, lista: false, campos: {} }); },
+    sessaoComum() { sessao = new J.Sessao(armazem); Object.assign(ui, limpo(), { tela: 'inicio', folha: null, cartao: null, oculto: false }); },
+  };
 
   /* Uso sem internet (só na hospedagem própria). Atualização apenas fora de partida. */
   if ('serviceWorker' in navigator && document.querySelector('link[rel=manifest]') && location.protocol.startsWith('http')) {

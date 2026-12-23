@@ -8,7 +8,7 @@ Jogos de mesa com histórias da Bíblia, para jogar com os celulares do grupo.
 |---|---|---|
 | Os Mercadores de Salomão | 2 | um para cada |
 | Chibolete | 3 a 12 | um para todos ou um para cada |
-| JOIO | 5 a 15, mais o narrador | só o do narrador |
+| JOIO | 5 a 15, mais o narrador | só o do narrador ou um para cada |
 
 ## Pastas
 
@@ -26,7 +26,7 @@ Jogos de mesa com histórias da Bíblia, para jogar com os celulares do grupo.
 
 ## Testes
 
-Na pasta `testes`: `npm install`, `npx playwright install chromium` e depois `npm run regras`, `npm run salomao`, `npm run chibolete` ou `npm run menu`.
+Na pasta `testes`: `npm install`, `npx playwright install chromium` e depois `npm run regras`, `npm run salomao`, `npm run chibolete`, `npm run joio` ou `npm run menu`.
 
 ## Créditos
 
