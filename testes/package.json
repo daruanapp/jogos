@@ -2,8 +2,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "regras": "node --test regras.test.mjs regras-banco.test.mjs",
-    "salomao": "node salomao.mjs",
+    "regras": "node --test regras.test.mjs regras-banco.test.mjs fim-de-rodada.test.mjs",
+    "salomao": "node fim-de-rodada.mjs && node salomao.mjs",
     "chibolete": "node chibolete.mjs",
     "menu": "node menu.mjs"
   },

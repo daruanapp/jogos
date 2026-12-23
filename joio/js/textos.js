@@ -1,0 +1,68 @@
+/* Textos da interface: instruções do roteiro, guia e regras de consulta (manual v3). */
+(function (raiz) {
+  'use strict';
+  raiz.JOIO_TEXTOS = {
+    /* O que o narrador faz em cada passo. */
+    instrucao: {
+      equipe: 'Acorde só esta pessoa e mostre, por escrito, os aliados reais.',
+      falsa_equipe: 'Simule a identificação do Inimigo. O cartão é igual ao do Inimigo verdadeiro.',
+      sucessao: 'Avise em segredo que ela agora é o Inimigo e mostre tudo: aliados, blefes e Perseguidor. Não anuncie a troca.',
+      distraidor: 'Escolhe um Membro ou Visitante vivo. O poder do alvo falha até a próxima noite.',
+      acusador: 'Escolhe um vivo, que parecerá mal nas investigações de alinhamento.',
+      cura: 'Escolhe um vivo, ou a si. Remove distração e acusação. Não confirme nada ao jogador.',
+      milagre: 'Escolhe outro vivo para proteger do ataque desta noite.',
+      perseguidor: 'Escolhe um alvo fictício. Nada acontece: apenas informe o Inimigo depois.',
+      inimigo: 'Escolhe um vivo para atacar, inclusive aliado ou a si mesmo.',
+      servo: 'Escolhe outro vivo. Amanhã copiará os votos dessa pessoa.',
+      falso: 'Consulta o livro do narrador.',
+      conhecimento: 'Recebe dois nomes e um Membro. Um dos dois é esse personagem.',
+      sabedoria: 'Recebe dois nomes e um Demônio auxiliar. Nunca o Inimigo.',
+      escriba: 'Recebe dois nomes e um Visitante, ou a informação de que não há Visitantes.',
+      discernimento: 'Recebe quantos dos dois vizinhos vivos mais próximos são percebidos como mal.',
+      profecia: 'Escolhe duas pessoas, vivas ou mortas. Responda SIM ou NÃO.',
+      falar: 'Escolhe uma pessoa, viva ou morta, e descobre o personagem verdadeiro.',
+      carpideira: 'Recebe o personagem de quem foi executado ontem.',
+    },
+    momento: {
+      primeira_noite: 'Primeira noite', toda_noite: 'Toda noite', noites_exceto_primeira: 'Noites, exceto a primeira', passivo: 'Passivo',
+      dia: 'Uma vez por partida, de dia', terceira_noite: 'Terceira noite', primeira_indicacao: 'Primeira indicação recebida',
+      identidade_inicial_e_noites_exceto_primeira: 'Noites, exceto a primeira', toda_noite_e_passivo: 'Toda noite e passivo',
+    },
+    causa: { attack: 'Ataque do Inimigo', voteExecution: 'Executado por votação', innocentExecution: 'Executado pelo Inocente', angel: 'Morto pelo Anjo', correction: 'Correção do narrador' },
+    marcador: {
+      distraido: 'O poder falha, inclusive passivo, até a próxima noite ou a Cura.',
+      alinhamento_falso: 'Parece mal nas investigações de alinhamento até a próxima noite ou a Cura.',
+      protegido: 'Não morre pelo ataque desta noite. Sai depois do ataque.',
+      seguido_servo: 'O Servo copia os votos desta pessoa durante o dia.',
+      alvo_inimigo: 'Alvo real do ataque. Sai depois de resolver.',
+      alvo_perseguidor: 'Alvo fictício. Não causa morte por si só.',
+      falso_positivo: 'Só a Profecia o identifica como Inimigo. Vale até o fim.',
+      morto: 'Perde poderes e indicações, mas continua conversando.',
+      ultimo_testemunho: 'Já usou o voto especial depois de morrer.',
+      poder_utilizado: 'Tentativa do Anjo ou de Interpretar Línguas gasta, ou primeira indicação do Inocente.',
+      executado: 'Executado no último dia. Sai depois da Carpideira.',
+    },
+    ordem1: [['Inimigo e Demônios', 'Um por vez, mostre os aliados reais. Dê três blefes ao Inimigo.'], ['Perseguidor', 'Simule a identificação. Falsos aliados em mesas com mais de 7.'], ['Distraidor (7+)', 'Escolhe um Membro ou Visitante.'], ['Acusador (7+)', 'Escolhe um vivo.'], ['Dom de Cura (7+)', 'Remove distração e acusação.'], ['Falso Senhor (7+)', 'Consulta o livro, se ativo.'], ['Palavra de Conhecimento', 'Dois nomes e um Membro.'], ['Palavra de Sabedoria (7+)', 'Dois nomes e um Demônio auxiliar.'], ['Escriba', 'Dois nomes e um Visitante, ou ausência.'], ['Discernimento de Espíritos', '0, 1 ou 2 vizinhos percebidos como mal.'], ['Profecia', 'Escolhe dois; SIM ou NÃO.'], ['Servo', 'Escolhe quem vai seguir.']],
+    ordem2: [['Narrador', 'O sistema retira os efeitos da noite anterior.'], ['Distraidor (7+)', 'Escolhe um Membro ou Visitante.'], ['Acusador (7+)', 'Escolhe um vivo.'], ['Dom de Cura (7+)', 'Remove distração e acusação.'], ['Milagre', 'Protege outro vivo.'], ['Perseguidor', 'Escolhe alvo fictício; informe o Inimigo.'], ['Inimigo', 'Escolhe o alvo real.'], ['Sucessão e vitória', 'Resolvidas junto com o ataque.'], ['Falso Senhor (7+)', 'Consulta o livro, se ativo.'], ['Carpideira', 'Personagem executado ontem.'], ['Discernimento de Espíritos', '0, 1 ou 2.'], ['Profecia', 'SIM ou NÃO.'], ['Falar em Línguas', 'Só na noite 3.'], ['Servo', 'Escolhe quem vai seguir.']],
+    regras: [
+      ['Quem vence', 'O bem vence quando o Inimigo morre sem sucessão válida. O mal vence quando restam dois vivos e um deles é o Inimigo, ou quando o Ungido do Senhor é executado por votação com o poder ativo. Ter mais gente do mal não encerra a partida.'],
+      ['Sucessão', 'Se o Inimigo morre quando havia cinco ou mais vivos, e o Usurpador está vivo e ativo, ele assume em segredo. O novo Inimigo não ataca de novo na mesma noite.'],
+      ['Indicação', 'Só vivos indicam, uma vez por dia, inclusive a si mesmos. Cada pessoa é indicada no máximo uma vez por dia.'],
+      ['Votação', 'O mínimo é metade dos vivos, arredondada para cima. Ao fim do dia morre quem teve o maior total válido. Empate no maior total: ninguém morre.'],
+      ['Último Testemunho', 'Cada morto tem um voto especial em toda a partida. Ele soma um voto, mas não muda o mínimo.'],
+      ['Passar a vez', 'Quem escolhe alguém à noite pode não agir, inclusive o Inimigo. Falar em Línguas perde a única chance. O Servo sempre escolhe.'],
+      ['Distraído', 'Só Membros e Visitantes podem ser distraídos. Ações falham. Informações podem ser verdadeiras ou falsas. Nunca avise o alvo. O efeito continua mesmo que o Distraidor morra.'],
+      ['Alinhamento falso', 'A marca do Acusador vale mais que o disfarce do Falso Senhor. Não muda personagem, equipe nem a resposta da Profecia.'],
+      ['Servo', 'Copia o voto ou a abstenção de quem segue. Se essa pessoa morreu, não vota. Distraído, vota livremente. Morto, usa a própria carta livremente.'],
+      ['Inocente', 'A primeira indicação gasta o gatilho, ative ou não. Se quem indicou é Membro verdadeiro, morre na hora e o dia termina.'],
+      ['Anjo', 'A tentativa é pública e se gasta sempre. A morte causada por ele não é execução.'],
+      ['Interpretar Línguas', 'Peça uma frase objetiva sobre uma única pessoa. Se não der para verificar, peça outra antes de gastar a tentativa.'],
+      ['Profecia depois da sucessão', 'Convenção digital: reconhece o novo Inimigo. O antigo, já morto, não conta.'],
+    ],
+    vitoria: {
+      good: { equipe: 'O bem venceu', frase: 'O joio foi arrancado, e o trigo permaneceu de pé.' },
+      evil: { equipe: 'O mal venceu', frase: 'Enquanto todos dormiam, o joio tomou conta do campo.' },
+      motivo: { inimigo_morto: 'O Inimigo morreu sem sucessão válida.', dois_vivos: 'Restaram dois vivos, e um deles é o Inimigo.', ungido: 'O Ungido do Senhor foi executado por votação com o poder ativo.' },
+    },
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);

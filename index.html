@@ -11,6 +11,7 @@
 @font-face{font-family:Rakkas;src:url(salomao/fontes/rakkas.woff2) format("woff2");font-display:swap}
 @font-face{font-family:"Suez One";src:url(chibolete/fontes/suez-one.woff2) format("woff2");font-display:swap}
 @font-face{font-family:"Suez One";src:url(chibolete/fontes/suez-one-hebraico.woff2) format("woff2");font-display:swap;unicode-range:U+0590-05FF}
+@font-face{font-family:"Playfair Display";src:url(joio/assets/fontes/PlayfairDisplay_700Bold.woff2) format("woff2");font-weight:700;font-display:swap}
 @font-face{font-family:"Alegreya Sans";src:url(salomao/fontes/alegreya-sans-400.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"Alegreya Sans";src:url(salomao/fontes/alegreya-sans-700.woff2) format("woff2");font-weight:700;font-display:swap}
 :root{color-scheme:dark;--mar:#0D3B40;--linho:#FBF3E4;--fosco:#B9D6D2;--texto:"Alegreya Sans",system-ui,sans-serif}
@@ -33,6 +34,10 @@ main{max-width:1080px;margin:auto;padding:0 18px calc(32px + env(safe-area-inset
 .jogo dt{font-weight:700}.jogo dd{margin:0}
 .jogar{display:grid;place-items:center;min-height:52px;border-radius:12px;background:var(--b);color:var(--bt);font-weight:700;font-size:20px;margin-top:auto}
 .salomao{--f:#43123F;--t:#FBEBDD;--b:#F0B429;--bt:#3A1500;--l:Rakkas,Georgia,serif}
+.joio{--f:#013D1A;--t:#FCEBCB;--b:#B1201F;--bt:#FFF1D8;--l:"Playfair Display",Georgia,serif}
+.jogo .foto{display:block;overflow:hidden;aspect-ratio:420/262}
+.jogo img{display:block;width:108%;max-width:none;height:auto;margin:-55% -4% 0}
+.joio h2{font-weight:700}
 .chibolete{--f:#55622D;--t:#F9F1DE;--b:#7A1F3D;--bt:#F9F1DE;--l:"Suez One",Georgia,serif}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -105,6 +110,10 @@ main{max-width:1080px;margin:auto;padding:0 18px calc(32px + env(safe-area-inset
 <path d="M-400 262C-200 254-20 258 74 262L66 271H-400Z" fill="#55622D"></path></svg>
 <div><h2>Chibolete</h2><p>Todos estão na mesma história da Bíblia, menos o espia. Descubram quem é.</p>
 <dl><div><dt>Jogadores:</dt><dd>3 a 12</dd></div><div><dt>Celulares:</dt><dd>um para todos ou um para cada</dd></div></dl><span class="jogar">Jogar</span></div></a>
+<a class="jogo joio" href="joio/">
+<span class="foto"><img src="joio/assets/identidade/capa.webp" alt="" width="720" height="1018" loading="lazy"></span>
+<div><h2>JOIO</h2><p>O mal cresce entre nós. Papéis secretos, noites, acusações e um narrador que conduz a partida.</p>
+<dl><div><dt>Jogadores:</dt><dd>5 a 15, mais o narrador</dd></div><div><dt>Celulares:</dt><dd>só o do narrador</dd></div></dl><span class="jogar">Jogar</span></div></a>
 </main>
 </body>
 </html>
