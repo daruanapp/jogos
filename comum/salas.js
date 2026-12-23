@@ -124,10 +124,10 @@ export async function conectar({ config, jogo, lugares = 2 }) {
     const base = raiz(codigo);
     const cache = new Map();
     const soltar = [];
-    let ouvinte = null, seq = 0, estado = null, jogadores = null, presenca = {}, individuais = {}, conectado = false, ativa = true, diferenca = 0, lido = false;
+    let ouvinte = null, seq = 0, estado = null, jogadores = null, presenca = {}, individuais = null, conectado = false, ativa = true, diferenca = 0, lido = false;
 
     const avisar = () => {
-      if (!ativa || !ouvinte || !jogadores || !lido) return; // só avisa quando já sabe como a mesa está
+      if (!ativa || !ouvinte || !jogadores || !individuais || !lido) return; // só avisa quando já sabe como a mesa está
       ouvinte({
         jogadores: Array.from({ length: lugares }, (_, i) => (jogadores[i] ? { nome: jogadores[i].nome, online: i === lugar ? conectado : !!presenca?.[i] } : null)),
         individuais: Array.from({ length: lugares }, (_, i) => individuais?.[i] ?? null),

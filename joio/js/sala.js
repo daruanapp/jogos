@@ -10,7 +10,7 @@ import { firebaseConfig } from '../../comum/firebase-config.js';
 import { qrcode } from '../../comum/qrcode.js';
 
 const J = window.JOIO, T = window.JOIO_TEXTOS, APP = window.JOIO_APP;
-const LUGARES = 16, MIN = 5, MAX = 15, INICIO_DO_RELOGIO = 4000;
+const LUGARES = 16, MIN = 5, MAX = 15, INICIO_DO_RELOGIO = 3000;
 const raiz = document.getElementById('sala');
 const $ = (q, r = raiz) => r.querySelector(q);
 const e = APP.e, nomeP = APP.nomeP, img = APP.img;
@@ -100,7 +100,7 @@ async function convidar(b) {
 
 /* ═════════════ narrador ═════════════ */
 
-let L = null, pend = { esconder: {}, revelar: {} }, ultimo = '', vista = '', publicando = false, relogio = 0, janelaFicha = 0;
+let L = null, pend = { esconder: {}, revelar: {} }, ultimo = '', vista = '', publicando = false, relogio = 0, janelaFicha = 0, voltou = 0;
 const novaMesa = (x = {}) => ({ partida: 1, etapa: 'lobby', ordem: [], semCel: [], comp: null, minha: [], modo: 'sorteio', seg: 3, chegada: [], cont: 0, ...x, fichas: null, mapa: {}, cartas: {}, msg: null, passo: null, resp: null, lida: '', vot: null, vproc: 0, revelado: false, avisou: false });
 const S = () => APP.sessao.estado;
 const salvar = () => guarda.por(`mesa.${sala.codigo}`, JSON.stringify(L));
@@ -138,9 +138,9 @@ function publica() {
   o.fase = s.phase; o.rod = s.round; if (L.msg) o.msg = { [L.msg.slot]: L.msg.end };
   if (s.phase === 'day') {
     o.mn = s.nightDeaths; if (s.pendingNomination) o.ind = [s.pendingNomination.byId, s.pendingNomination.targetId];
-    o.hist = s.dayNominations.map((v) => [v.targetId, v.byId, v.total, v.valid && !v.discarded ? 1 : 0, v.voters]);
+    o.hist = s.dayNominations.map((v) => [v.targetId, v.byId, v.total, v.valid && !v.discarded ? 1 : 0, L.vistos?.[chaveVoto(s, v.targetId)] || []]);
     if (s.dayClosed && s.dayResult) o.res = [s.dayResult.tipo, s.dayResult.playerId || 0, s.dayResult.total || 0];
-    if (L.vot) o.vot = { n: L.vot.n, ini: L.vot.ini, lead: INICIO_DO_RELOGIO, passo: L.vot.passo, ordem: L.vot.ordem, por: L.vot.por, min: L.vot.min, fim: L.vot.fim, ...(L.vot.fim ? { sim: L.vot.sim, ok: L.vot.ok ? 1 : 0 } : {}) };
+    if (L.vot) o.vot = { n: L.vot.n, ini: L.vot.ini, lead: INICIO_DO_RELOGIO, passo: L.vot.passo, ordem: L.vot.ordem, por: L.vot.por, min: L.vot.min, fim: L.vot.fim, ...(L.vot.fim ? { sim: L.vot.sim, tot: L.vot.tot, ok: L.vot.ok ? 1 : 0 } : { maos: maosDadas() }) };
   }
   if (s.phase === 'finished' && L.revelado) o.fim = { w: s.winner, m: s.winReason, id: s.winPlayerId || 0, ps: s.players.map((p) => [p.id, p.roleId, p.apparentRoleId && p.apparentRoleId !== p.roleId ? p.apparentRoleId : 0, p.initialRoleId !== p.roleId ? p.initialRoleId : 0]) };
   return o;
@@ -157,12 +157,13 @@ async function sincronizar() {
 
 async function novidadeNarrador(n) {
   if (!sala) return;
+  if (n.conectado && !conectado) voltou = Date.now();
   jogadores = n.jogadores; individuais = n.individuais; conectado = n.conectado;
   jogadores.forEach((j, i) => { if (i && j && !L.chegada.includes(i)) L.chegada.push(i); });
   L.chegada = L.chegada.filter((i) => jogadores[i]);
   if (L.etapa === 'lobby') { L.ordem = L.ordem.filter((c) => typeof c !== 'number' || jogadores[c]); for (const i of L.chegada) if (!L.ordem.includes(i)) L.ordem.push(i); if (L.comp && J.COMPOSICOES.find((c) => c.id === L.comp)?.jogadores !== L.ordem.length) L.comp = null; }
   if (L.etapa === 'fichas') lerFichas();
-  if (L.etapa === 'jogo') { await lerResposta(); const k = JSON.stringify(jogadores) + (S()?.phase === 'setup' ? noPreparo() : ''); if (k !== vista) { vista = k; APP.desenhar(); } else sincronizar(); } else desenharNarrador();
+  if (L.etapa === 'jogo') { await lerResposta(); const k = JSON.stringify(jogadores) + (S()?.phase === 'setup' ? noPreparo() : ''); if (k !== vista) { vista = k; APP.desenhar(); } else { if (relogioCorrendo()) APP.pintarVotos(); sincronizar(); } } else desenharNarrador();
 }
 
 /* ───────────── sala do narrador: roda, composição e distribuição ───────────── */
@@ -346,32 +347,59 @@ function aoDesenhar() {
   if (s.phase !== 'finished') L.revelado = false;
   if (L.vot) {
     if (s.phase !== 'day' || s.dayClosed || (s.pendingNomination && !s.pendingNomination.voting)) L.vot = null;
-    else if (s.pendingNomination) { if (L.vot.fim) { L.vot.sim = J.contarVotos(s).votantes; L.vot.ok = false; } }
-    else { const v = s.dayNominations.at(-1); if (v && v.targetId === L.vot.ordem.at(-1)) { L.vot.fim = 1; L.vot.sim = v.voters; L.vot.ok = true; } else L.vot = null; }
+    else if (s.pendingNomination) { L.vot.ok = false; if (L.vot.fim) { L.vot.sim = mostrados(); L.vot.tot = contagem().total; } }
+    else { const v = s.dayNominations.at(-1); if (v && v.targetId === L.vot.ordem.at(-1)) { L.vot.fim = 1; L.vot.tot = v.total; L.vot.ok = true; (L.vistos ||= {})[chaveVoto(s, v.targetId)] = L.vot.sim; } else L.vot = null; }
   }
   salvar(); sincronizar();
 }
 
 /* ───────────── relógio da votação ───────────── */
-const antesDoRelogio = () => `<div class="linha"><div><b>Tempo por pessoa</b><p class="nota">O relógio sai de quem foi indicado e gira no sentido horário.</p></div><div class="chips">${[2, 3, 4, 5].map((n) => `<button type="button" class="chip" aria-pressed="${L.seg === n}" data-a="salaSeg" data-n="${n}">${n} s</button>`).join('')}</div></div>`;
+const antesDoRelogio = () => `<div class="linha"><div><b>Tempo por pessoa</b><p class="nota">Depois de 3 segundos de contagem, o relógio sai de quem foi indicado e gira no sentido horário.</p></div><div class="chips">${[2, 3, 4, 5].map((n) => `<button type="button" class="chip" aria-pressed="${L.seg === n}" data-a="salaSeg" data-n="${n}">${n} s</button>`).join('')}</div></div>`;
 const relogioCorrendo = () => !!L.vot && !L.vot.fim;
+const chaveVoto = (s, id) => `${L.partida}.${s.round}.${id}`;
+/* O Servo vota como quiser, e a mesa vê o voto que ele marcou. Na contagem vale o voto de quem ele segue.
+   A diferença só aparece para o narrador: o que é publicado leva os votos marcados e o total, nunca quem mudou. */
+const marcou = (id) => { const x = slotDe(id); return x !== undefined && individuais[x] === `v${L.vot.n}:1`; };
+const travado = (id) => !!L.vot.fim || L.vot.ordem.indexOf(id) < L.vproc;
+function cedulas() {
+  const l = J.cedulas(S()); if (!L.vot || L.vot.ok) return l;
+  const m = l.map((c) => (c.tipo === 'servo' || travado(c.id) ? c : { ...c, sim: c.pode && (c.sim || marcou(c.id)) }));
+  return m.map((c) => { if (c.tipo !== 'servo') return c; const x = m.find((y) => y.id === c.seguidoId); return { ...c, sim: !!x && x.tipo === 'vivo' && x.sim, mostra: !!L.vot.mao || (!travado(c.id) && marcou(c.id)), pode: !tem(c.id) }; });
+}
+function contagem() { const sim = cedulas().filter((c) => c.sim), minimo = J.minimoDeVotos(S()); return { votantes: sim.map((c) => c.id), total: sim.length, minimo, valida: sim.length >= minimo }; }
+const mostrados = () => cedulas().filter((c) => (c.tipo === 'servo' ? c.mostra : c.sim)).map((c) => c.id);
+const maosDadas = () => mostrados().filter((id) => !marcou(id));
+/** Toque do narrador em um voto. Devolve true quando a sala já resolveu o toque. */
+function votarPeloNarrador(id) {
+  if (!L.vot || L.vot.ok) return false;
+  const c = cedulas().find((x) => x.id === id); if (!c) return false;
+  if (c.tipo === 'servo') { if (!c.pode) return false; L.vot.mao = !L.vot.mao; return true; }
+  if (!c.pode || travado(id) || !tem(id)) return false;
+  APP.aviso(`${S().players.find((p) => p.id === id).name} vota pelo celular. Depois que o ponteiro passar, você pode corrigir aqui.`); return true;
+}
+function avisoDoServo() {
+  const c = cedulas().find((x) => x.tipo === 'servo'); if (!c || !c.seguidoId || c.mostra === undefined || c.mostra === c.sim) return '';
+  return `<p class="faixa mal">Só você vê isto: <b>${pessoa(c.id)}</b> é o Servo e ${c.mostra ? 'votou SIM' : 'não votou'}, mas o voto conta como o de <b>${pessoa(c.seguidoId)}</b>: ${c.sim ? 'SIM' : 'sem voto'}.</p>`;
+}
 function iniciarRelogio() {
   const s = S(), pn = s.pendingNomination, i = s.players.findIndex((p) => p.id === pn.targetId), n = s.players.length;
   L.vot = { n: `${L.partida}-${s.round}-${acaso(1e6)}`, ini: sala.agora() + 700, passo: L.seg * 1000, por: pn.byId, min: J.minimoDeVotos(s), fim: 0, sim: [], ordem: Array.from({ length: n }, (_, k) => s.players[(i + 1 + k) % n].id) };
   L.vproc = 0;
 }
-const vezDoRelogio = () => { const p = (sala.agora() - L.vot.ini - INICIO_DO_RELOGIO) / L.vot.passo; return p < 0 ? 'Preparem-se…' : `Relógio em <b>${pessoa(L.vot.ordem[Math.min(L.vot.ordem.length - 1, Math.floor(p))])}</b>`; };
-const noRelogio = () => (L.vot ? `<p class="faixa ${L.vot.fim ? 'ok' : ''}" id="s-rel">${L.vot.fim ? 'O relógio completou a volta. Confira e confirme.' : vezDoRelogio()}</p>${L.vot.fim ? '' : '<p class="nota">Quem está sem celular levanta a mão, e você marca aqui embaixo.</p>'}` : '');
+const vezDoRelogio = () => { const p = (sala.agora() - L.vot.ini - INICIO_DO_RELOGIO) / L.vot.passo; return p < 0 ? `Começa em <b>${contagemInicial(L.vot.ini, INICIO_DO_RELOGIO)}</b>, por <b>${pessoa(L.vot.ordem[0])}</b>` : `Relógio em <b>${pessoa(L.vot.ordem[Math.min(L.vot.ordem.length - 1, Math.floor(p))])}</b>`; };
+const noRelogio = () => (L.vot ? `<p class="faixa ${L.vot.fim ? 'ok' : ''}" id="s-rel">${L.vot.fim ? 'O relógio completou a volta. Confira e confirme.' : vezDoRelogio()}</p>${L.vot.fim ? avisoDoServo() : S().players.some((p) => !tem(p.id)) ? '<p class="nota">Quem está sem celular levanta a mão, e você marca aqui embaixo.</p>' : ''}` : '');
 function tictac() {
   if (modo !== 'narrador' || !L?.vot || L.vot.fim || !S()?.pendingNomination) return;
+  const el = document.getElementById('s-rel'), h = vezDoRelogio(); if (el && el.innerHTML !== h) el.innerHTML = h;
+  if (!conectado || Date.now() - voltou < 1200) return; // sem rede, espera os votos chegarem antes de fechar a vez de alguém
   const v = L.vot, t = sala.agora(); let mudou = false;
   while (L.vproc < v.ordem.length && t >= v.ini + INICIO_DO_RELOGIO + (L.vproc + 1) * v.passo + 450) {
-    const id = v.ordem[L.vproc++], slot = slotDe(id), c = J.cedulas(S()).find((x) => x.id === id); mudou = true;
-    if (slot !== undefined && individuais[slot] === `v${v.n}:1` && c.pode && !c.sim) APP.fazer('votar', { id });
+    const id = v.ordem[L.vproc++], c = J.cedulas(S()).find((x) => x.id === id); mudou = true;
+    if (!marcou(id)) continue;
+    if (c.tipo === 'servo') v.mao = true; else if (c.pode && !c.sim) APP.fazer('votar', { id }, undefined, true);
   }
-  if (L.vproc >= v.ordem.length) { v.fim = 1; mudou = true; }
-  if (mudou) return APP.desenhar();
-  const el = document.getElementById('s-rel'); if (el) el.innerHTML = vezDoRelogio();
+  if (L.vproc >= v.ordem.length) { v.fim = 1; return APP.desenhar(); }
+  if (mudou) { salvar(); APP.pintarVotos(); }
 }
 APP.A.salaSeg = (d) => { L.seg = +d.n; };
 
@@ -435,7 +463,8 @@ const TELAS = {
   },
 };
 const mesa = () => `<ol class="p-lista">${E.js.map((j) => `<li class="${j[3] ? '' : 'morto'}"><b>${e(j[1])}</b><small>${j[2] === sala.lugar ? 'você' : ''}${j[3] ? '' : j[4] ? ' sem voto' : ' tem o último voto'}</small></li>`).join('')}</ol>`;
-const historico = () => (E.hist?.length ? `<section class="p-hist"><h2>Votações de hoje</h2>${E.hist.map((h) => `<p><b>${nj(h[0])}</b>: ${h[2]} ${h[2] === 1 ? 'voto' : 'votos'}${h[3] ? '' : ', não alcançou o mínimo'}${h[4].length ? `. Votaram SIM: ${juntar(h[4].map(nj))}` : ''}</p>`).join('')}</section>` : '');
+const EFEITO = 'O total considera o efeito de um personagem.';
+const historico = () => (E.hist?.length ? `<section class="p-hist"><h2>Votações de hoje</h2>${E.hist.map((h) => `<p><b>${nj(h[0])}</b>: ${h[2]} ${h[2] === 1 ? 'voto' : 'votos'}${h[3] ? '' : ', não alcançou o mínimo'}${h[4].length ? `. Votaram SIM: ${juntar(h[4].map(nj))}${h[4].length === h[2] ? '' : `. ${EFEITO}`}` : ''}</p>`).join('')}</section>` : '');
 const MSG = {
   espera: (m) => `<h1 tabindex="-1">${nomeP(m.r)}</h1><p>Você foi chamado. O narrador vai enviar sua informação.</p>`,
   equipe: (m) => `<h1 tabindex="-1">${m.novo ? 'Agora você é o Inimigo' : m.r === 'inimigo' ? 'Você é o Inimigo' : nomeP(m.r)}</h1><section><h2>Seus aliados</h2>${m.al.length ? discos(m.al.map(([id, r]) => [r, `${nj(id)}${r ? `<br><i>${nomeP(r)}</i>` : ''}`])) : '<p>Você não tem aliados nesta partida.</p>'}</section>${m.bl.length ? `<section><h2>Estes personagens não estão em jogo</h2>${discos(m.bl.map((r) => [r, nomeP(r)]))}</section>` : ''}${m.pe ? `<section><h2>O Perseguidor acredita ser você</h2><p class="p-nomes">${nj(m.pe)}</p></section>` : ''}${bt('Já vi, fechar os olhos', 'visto', 'ouro')}`,
@@ -450,18 +479,20 @@ const MSG = {
 
 /* ───────────── relógio no celular do jogador ───────────── */
 const RAIO = 154;
+const contagemInicial = (ini, lead) => Math.max(1, Math.min(3, Math.ceil((ini + lead - sala.agora()) / 1000)));
+let fixos = { n: '', votos: {} };
 const angulo = (i, n) => -Math.PI / 2 + (2 * Math.PI * i) / n;
 function telaRelogio() {
   const v = E.vot, n = E.js.length, eu = meu(), alvo = v.ordem.at(-1), sim = v.sim || [];
-  const discosR = E.js.map((j, i) => { const a = angulo(i, n), x = Math.cos(a) * RAIO, y = Math.sin(a) * RAIO, nome = j[1].length > 9 ? `${j[1].slice(0, 8)}…` : j[1]; return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" class="${j[3] ? '' : 'morto'} ${sim.includes(j[0]) ? 'sim' : ''} ${j[0] === alvo ? 'alvo' : ''} ${j[2] === sala.lugar ? 'eu' : ''}"><circle r="${n > 11 ? 18 : 21}"/><text y="6" class="ini">${sim.includes(j[0]) ? 'SIM' : e(j[1].slice(0, 1).toUpperCase())}</text><text y="${n > 11 ? 33 : 37}" class="nm">${e(nome)}</text></g>`; }).join('');
+  const discosR = E.js.map((j, i) => { const a = angulo(i, n), x = Math.cos(a) * RAIO, y = Math.sin(a) * RAIO, nome = j[1].length > 9 ? `${j[1].slice(0, 8)}…` : j[1]; return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" class="disco-r ${j[3] ? '' : 'morto'} ${sim.includes(j[0]) ? 'sim' : ''} ${j[0] === alvo ? 'alvo' : ''} ${j[2] === sala.lugar ? 'eu' : ''}"><circle r="${n > 11 ? 18 : 21}"/><text y="6" class="ini">${sim.includes(j[0]) ? 'SIM' : e(j[1].slice(0, 1).toUpperCase())}</text><text y="${n > 11 ? 33 : 37}" class="nm">${e(nome)}</text></g>`; }).join('');
   let pe;
-  if (v.fim) pe = `<p class="p-grande">${sim.length} <small>de ${v.min} necessários</small></p><p>${sim.length >= v.min ? 'A votação vale.' : 'Não alcançou o mínimo.'}${v.ok ? '' : ' O narrador vai confirmar.'}</p>`;
+  if (v.fim) pe = `<p class="p-grande">${v.tot} <small>de ${v.min} necessários</small></p><p>${v.tot >= v.min ? 'A votação vale.' : 'Não alcançou o mínimo.'}${v.ok ? '' : ' O narrador vai confirmar.'}</p>${sim.length === v.tot ? '' : `<p class="p-nota">${EFEITO}</p>`}`;
   else if (!eu.vivo && eu.gasto) pe = '<p class="p-aviso">Você já usou seu Último Testemunho e não vota mais.</p>';
   else {
-    const segue = seguindo.ler(), servo = eu.vivo && carta?.r === 'servo' && segue && segue.p === E.p && segue.rod === E.rod ? `<p class="p-nota">Você segue ${nj(segue.id)}: seu voto deve ser igual ao dessa pessoa.</p>` : '';
+    const segue = seguindo.ler(), servo = eu.vivo && carta?.r === 'servo' && segue && segue.p === E.p && segue.rod === E.rod ? `<p class="p-nota">Você segue ${nj(segue.id)}. Vote como quiser: na contagem, seu voto será igual ao dessa pessoa.</p>` : '';
     pe = `<p id="p-falta" class="p-nota" role="status"></p>${servo}<div id="p-voto">${botaoVoto(eu)}</div>`;
   }
-  return `${cab(v.fim ? `Votação contra ${nj(alvo)}` : `${eu.id === alvo ? 'Votam contra você' : `Votar contra ${nj(alvo)}?`}`, `Dia ${E.rod}`)}<div class="p-relogio"><svg viewBox="-200 -200 400 400" role="img" aria-label="Relógio da votação"><circle r="98" class="mostrador"/>${v.fim ? '' : '<g id="p-mao"><path d="M-5 12L0 -98L5 12Z"/><circle r="9"/></g>'}${discosR}<text id="p-centro" y="52" class="contagem"></text></svg></div><div class="p-pe">${pe}</div>`;
+  return `${cab(v.fim ? `Votação contra ${nj(alvo)}` : `${eu.id === alvo ? 'Votam contra você' : `Votar contra ${nj(alvo)}?`}`, `Dia ${E.rod}`)}<div class="p-relogio"><svg viewBox="-200 -200 400 400" role="img" aria-label="Relógio da votação"><circle r="98" class="mostrador"/>${v.fim ? '' : '<g id="p-mao"><path d="M-5 12L0 -98L5 12Z"/><circle r="9"/></g>'}${discosR}<text id="p-centro" y="38" class="contagem"></text></svg></div><div class="p-pe">${pe}</div>`;
 }
 function botaoVoto(eu) {
   const v = E.vot, sim = P.voto === v.n;
@@ -469,18 +500,30 @@ function botaoVoto(eu) {
   if (sim) return bt('Meu voto: SIM. Tocar para retirar', 'retirar', 'ouro');
   return eu.vivo ? bt('Votar SIM', 'votar', 'mal') : bt('Usar meu Último Testemunho', 'abrirUltimo', 'mal');
 }
+/** Um voto aparece para todos assim que é marcado e fica fixo quando o ponteiro passa pela pessoa. */
+function pintarDiscos(t) {
+  const v = E.vot; if (fixos.n !== v.n) fixos = { n: v.n, votos: {} };
+  raiz.querySelectorAll('.disco-r').forEach((g, i) => {
+    const j = E.js[i], id = j[0], fim = v.ini + v.lead + (v.ordem.indexOf(id) + 1) * v.passo;
+    const agora = j[2] === sala.lugar ? P.voto === v.n : j[2] >= 0 && individuais[j[2]] === `v${v.n}:1`;
+    if (t >= fim + 450 && !(id in fixos.votos)) fixos.votos[id] = agora;
+    const sim = !!v.maos?.includes(id) || ((!!j[3] || !j[4]) && (fixos.votos[id] ?? agora)), txt = sim ? 'SIM' : j[1].slice(0, 1).toUpperCase(), ini = g.querySelector('.ini');
+    g.classList.toggle('sim', sim); g.classList.toggle('passou', t >= fim); if (ini.textContent !== txt) ini.textContent = txt;
+  });
+}
 function animarRelogio() {
   cancelAnimationFrame(quadro);
   const v = E?.vot; if (!v || v.fim || modo !== 'jogador') return;
   const n = E.js.length, base = E.js.findIndex((j) => j[0] === v.ordem.at(-1)), eu = meu(), k = v.ordem.indexOf(eu.id), limite = v.ini + v.lead + (k + 1) * v.passo;
   const passo = () => {
-    const mao = $('#p-mao'); if (!mao || E.vot !== v) return;
+    const mao = $('#p-mao'); if (!mao || E?.vot?.n !== v.n || E.vot.fim) return;
     const t = sala.agora(), p = Math.max(0, Math.min(n, (t - v.ini - v.lead) / v.passo)), resta = Math.max(0, limite - t);
     mao.setAttribute('transform', `rotate(${((base + p) * 360) / n})`);
-    const c = t < v.ini + v.lead ? String(Math.max(1, Math.ceil((v.ini + v.lead - t) / 1000))) : ''; if ($('#p-centro').textContent !== c) $('#p-centro').textContent = c;
+    const antes = t < v.ini + v.lead, c = antes ? String(contagemInicial(v.ini, v.lead)) : ''; if ($('#p-centro').textContent !== c) $('#p-centro').textContent = c;
+    mao.style.visibility = antes ? 'hidden' : ''; pintarDiscos(t);
     const f = $('#p-falta'), cx = $('#p-voto');
     if (f) {
-      const txt = resta > 0 ? `O relógio passa por você em ${Math.ceil(resta / 1000)} s.` : 'O relógio já passou por você.'; if (f.textContent !== txt) f.textContent = txt;
+      const txt = antes ? (k === 0 ? 'Prepare-se: o relógio começa por você.' : `Preparem-se: o relógio começa por ${E.js.find((j) => j[0] === v.ordem[0])[1]}.`) : resta > 0 ? `O relógio passa por você em ${Math.ceil(resta / 1000)} s.` : 'O relógio já passou por você.'; if (f.textContent !== txt) f.textContent = txt;
       if (!resta && cx && !cx.dataset.fim) { cx.dataset.fim = 1; cx.innerHTML = `<p class="p-nomes">${P.voto === v.n ? 'Seu voto: SIM' : 'Você não votou'}</p>`; }
     }
     quadro = requestAnimationFrame(passo);
@@ -563,7 +606,7 @@ addEventListener('blur', fecharCarta); document.addEventListener('visibilitychan
 addEventListener('hashchange', () => { const c = limparCodigo(location.hash.slice(1)); if (c && c !== sala?.codigo) location.reload(); });
 
 window.JOIO_SALA = {
-  entrada, aoDesenhar, tem, noPasso, noPreparo, podeIniciar, enviarResposta, interpretou, antesDoRelogio, noRelogio, iniciarRelogio, relogioCorrendo, mostrarInfo, voltarAoLobby,
+  entrada, aoDesenhar, tem, noPasso, noPreparo, podeIniciar, enviarResposta, interpretou, antesDoRelogio, noRelogio, iniciarRelogio, relogioCorrendo, cedulas, contagem, votar: votarPeloNarrador, mostrarInfo, voltarAoLobby,
   narrando: () => modo === 'narrador' && L?.etapa === 'jogo',
   ocupaTela: () => modo === 'entrada' || modo === 'jogador' || (modo === 'narrador' && L?.etapa !== 'jogo'),
   codigo: () => sala.codigo, revelarFim: () => { L.revelado = true; },

@@ -80,8 +80,24 @@
   }
   const votando = () => { const s = S(); return s && s.phase === 'day' && s.pendingNomination && s.pendingNomination.voting; };
 
+  // Com sala, os votos marcados nos celulares entram na conta antes de o ponteiro passar.
+  const cedulas = (s) => (SALA() ? SALA().cedulas() : J.cedulas(s)), contagem = (s) => (SALA() ? SALA().contagem() : J.contarVotos(s));
+  const placarHTML = (r) => `<b>${r.total}</b><span>de ${r.minimo} necessários${r.valida ? ' • válida' : ''}</span>`;
+  const cedulaHTML = (c) => `<span>${N(c.id)}${c.tipo === 'servo' ? `<small>${c.mostra === undefined ? 'Copia' : `${c.mostra ? 'Marcou SIM' : 'Não marcou'}, conta como`} ${c.seguidoId ? N(c.seguidoId) : 'ninguém'}</small>` : c.tipo === 'testemunho' ? '<small>Gasta o Último Testemunho</small>' : c.tipo === 'gasto' ? '<small>Carta já usada</small>' : ''}</span><b>${c.sim ? 'SIM' : ''}</b>`;
+  /** Acerta os votos na tela sem redesenhar o painel, para não perder um toque em andamento. */
+  function pintarVotos() {
+    const s = S(), troca = (el, h) => { if (el && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } };
+    if (!votando()) return;
+    troca(app.querySelector('.placar'), placarHTML(contagem(s)));
+    for (const c of cedulas(s)) {
+      const b = app.querySelector(`.votos [data-id="${c.id}"]`), f = ui.modo ? null : app.querySelector(`.ficha[data-id="${c.id}"]`);
+      if (b) { b.setAttribute('aria-pressed', c.sim); troca(b, cedulaHTML(c)); }
+      if (f) { f.setAttribute('aria-pressed', c.sim); f.classList.toggle('sel', c.sim); }
+    }
+  }
+
   function estadoFicha(p) {
-    const s = S(), esc = escolha(), a = J.passoAtual(s), v = votando() && J.cedulas(s).find((c) => c.id === p.id);
+    const s = S(), esc = escolha(), a = J.passoAtual(s), v = votando() && cedulas(s).find((c) => c.id === p.id);
     const sel = v ? v.sim : ui.sel.includes(p.id) || (!ui.sel.length && a && a.tipo === 'ataque' && s.enemyTargetId === p.id);
     const vez = (a && a.playerId === p.id) || (s.pendingNomination && s.pendingNomination.targetId === p.id);
     return { sel, vez, fora: esc && !ui.sel.includes(p.id) && !esc.pode(p), escolhendo: !!(esc || v) };
@@ -291,11 +307,11 @@
     if (pend) {
       const quem = `<b>${N(pend.byId)}</b> indicou <b>${N(pend.targetId)}</b>`;
       if (!pend.voting) return `<div class="corpo pilha">${cab('foco', 'Indicação e defesa')}<p>${quem}.</p><p class="nota">Quem indicou explica a suspeita. Quem foi indicado pode se defender.</p>${SALA() ? SALA().antesDoRelogio() : ''}${poderes}</div>${acoes(bt(SALA() ? 'Iniciar o relógio' : 'Abrir votação', 'abrirVotacao', {}, 'cheio'))}`;
-      const r = J.contarVotos(s), ced = J.cedulas(s), preso = J.voteDoServo(s);
-      return `<div class="corpo pilha">${cab('foco', 'Votação', quem)}<div class="placar" aria-live="polite"><b>${r.total}</b><span>de ${r.minimo} necessários${r.valida ? ' • válida' : ''}</span></div>${SALA() ? SALA().noRelogio() : ''}
+      const r = contagem(s), ced = cedulas(s), preso = J.voteDoServo(s), correndo = SALA() && SALA().relogioCorrendo();
+      return `<div class="corpo pilha">${cab('foco', 'Votação', quem)}<div class="placar" aria-live="polite">${placarHTML(r)}</div>${SALA() ? SALA().noRelogio() : ''}
         ${preso && preso.semAlvo ? '<p class="faixa mal">O Servo está ativo, mas ninguém está marcado como seguido. Use Mais, Corrigir, antes de confirmar.</p>' : ''}
-        <div class="votos">${ced.map((c) => `<button type="button" class="voto" aria-pressed="${c.sim}" ${c.pode ? '' : 'disabled'} ${at('votar', { id: c.id })}><span>${N(c.id)}${c.tipo === 'servo' ? `<small>Copia ${c.seguidoId ? N(c.seguidoId) : 'ninguém'}</small>` : c.tipo === 'testemunho' ? '<small>Gasta o Último Testemunho</small>' : c.tipo === 'gasto' ? '<small>Carta já usada</small>' : ''}</span><b>${c.sim ? 'SIM' : ''}</b></button>`).join('')}</div>${poderes}</div>
-        ${acoes(bt('Limpar', 'limparVotos', {}, '', r.total ? '' : 'disabled') + bt('Confirmar votação', 'confirmarVotacao', {}, 'cheio', SALA() && SALA().relogioCorrendo() ? 'disabled' : ''))}`;
+        <div class="votos">${ced.map((c) => `<button type="button" class="voto" aria-pressed="${c.sim}" ${c.pode ? '' : 'disabled'} ${at('votar', { id: c.id })}>${cedulaHTML(c)}</button>`).join('')}</div>${poderes}</div>
+        ${acoes(bt('Limpar', 'limparVotos', {}, '', r.total && !correndo ? '' : 'disabled') + bt('Confirmar votação', 'confirmarVotacao', {}, 'cheio', correndo ? 'disabled' : ''))}`;
     }
     const d = J.situacaoDoDia(s), podeInd = J.vivos(s).some((p) => !s.nominatedBy.includes(p.id)) && J.vivos(s).some((p) => !s.nominatedTo.includes(p.id));
     const votos = s.dayNominations.map((v) => `<div class="linha"><div><b>${N(v.targetId)}: ${v.total} ${v.total === 1 ? 'voto' : 'votos'}</b><p class="nota">Indicado por ${N(v.byId)} • mínimo ${v.threshold}${v.voters.length ? `<br>SIM: ${v.voters.map((x) => N(x) + (v.testimonies.includes(x) ? ' (carta)' : '')).join(', ')}` : ''}</p></div><span class="nota">${v.discarded ? 'Descartada' : v.valid ? 'Válida' : 'Inválida'}</span></div>`).join('');
@@ -368,7 +384,7 @@
       if (s.phase !== 'finished' && !s.inconsistency) {
         if (esc && esc.pode(p) && s.phase === 'night') ac.push(bt('Escolher neste passo', 'escolherDaqui', { id: p.id }, 'cheio'));
         if (s.phase === 'day' && !s.dayClosed && !s.pendingNomination && p.alive) { ac.push(bt('Faz uma indicação', 'indicaDaqui', { id: p.id }, '', s.nominatedBy.includes(p.id) ? 'disabled' : '')); }
-        if (votando()) { const c = J.cedulas(s).find((x) => x.id === p.id); if (c.pode) ac.push(bt(c.tipo === 'testemunho' ? (c.sim ? 'Retirar a carta' : 'Usar Último Testemunho') : (c.sim ? 'Retirar voto' : 'Votar SIM'), 'votarDaqui', { id: p.id }, 'cheio')); }
+        if (votando()) { const c = cedulas(s).find((x) => x.id === p.id); if (c.pode) ac.push(bt(c.tipo === 'testemunho' ? (c.sim ? 'Retirar a carta' : 'Usar Último Testemunho') : (c.sim ? 'Retirar voto' : 'Votar SIM'), 'votarDaqui', { id: p.id }, 'cheio')); }
         else if (!p.alive && !p.lastTestimonyUsed && s.phase === 'day') h += '<p class="nota">Para usar a carta, abra uma votação e marque o nome desta pessoa.</p>';
       }
       ac.push(bt('Corrigir', 'abrirCorrecao', { id: p.id }));
@@ -610,7 +626,7 @@
     modoIndicar() { Object.assign(ui, limpo(), { modo: 'indicar' }); }, modoAnjo() { Object.assign(ui, limpo(), { modo: 'anjo' }); }, cancelarModo() { Object.assign(ui, limpo()); },
     indicar() { const [por, alvo] = ui.sel; fazer('indicar', { por, alvo }, `indicação de ${P(alvo).name}`); },
     abrirVotacao() { if (fazer('iniciarVotacao') && SALA()) SALA().iniciarRelogio(); },
-    votar(d) { fazer('votar', { id: d.id }); }, limparVotos() { fazer('limparVotos'); },
+    votar(d) { if (SALA() && SALA().votar(d.id)) return; fazer('votar', { id: d.id }); }, limparVotos() { fazer('limparVotos'); },
     confirmarVotacao(d) { if (!d.ok && J.contarVotos(S()).testemunhos.length) return folha('cartas'); const n = P(S().pendingNomination.targetId).name; if (fazer('confirmarVotacao', {}, `votação contra ${n}`)) ui.folha = null; else ui.folha = null; },
     anjo() { const id = ui.sel[0], n = P(id).name; if (fazer('anjo', { id }, 'tentativa do Anjo') && S().phase !== 'finished') aviso(P(id).alive ? 'Nada aconteceu. A tentativa foi gasta.' : `${n} morreu. A partida continua.`); },
     abrirInterpretar() { Object.assign(ui, limpo()); ui.campos.frase = ''; folha('interpretar', { q: {} }); },
@@ -659,7 +675,7 @@
   desenhar();
 
   window.JOIO_APP = {
-    ui, S, P, N, e, bt, at, img, nomeP, fazer, aviso, A, limpo, aliados, desenhar, cartaoEquipe, figs,
+    ui, S, P, N, e, bt, at, img, nomeP, fazer, aviso, A, limpo, aliados, desenhar, pintarVotos, cartaoEquipe, figs,
     get sessao() { return sessao; },
     trocarSessao(onde, chave) { sessao = new J.Sessao(onde, chave); Object.assign(ui, limpo(), { tela: sessao.estado ? 'mesa' : 'inicio', folha: null, cartao: null, oculto: false, lista: false, campos: {} }); },
     sessaoComum() { sessao = new J.Sessao(armazem); Object.assign(ui, limpo(), { tela: 'inicio', folha: null, cartao: null, oculto: false }); },
