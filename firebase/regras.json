@@ -12,13 +12,13 @@
             ".write": "auth != null && !data.exists()",
             ".validate": "newData.hasChildren(['criada', 'lugares'])",
             "criada": { ".validate": "newData.val() === now" },
-            "lugares": { "$lugar": { ".validate": "$lugar.matches(/^[0-9]$/) && newData.val() === true" } },
+            "lugares": { "$lugar": { ".validate": "$lugar.matches(/^[0-9]{1,2}$/) && newData.val() === true" } },
             "$outro": { ".validate": false }
           },
           "jogadores": {
             ".read": "auth != null",
             "$lugar": {
-              ".write": "auth != null && newData.exists() && (data.child('uid').val() === auth.uid || (!data.exists() && !root.child('salas').child($jogo).child($codigo).child('membros').child(auth.uid).exists()))",
+              ".write": "auth != null && (data.child('uid').val() === auth.uid || (!data.exists() && !root.child('salas').child($jogo).child($codigo).child('membros').child(auth.uid).exists()))",
               ".validate": "newData.hasChildren(['uid', 'nome']) && newData.parent().parent().child('info/lugares').child($lugar).exists()",
               "uid": { ".validate": "newData.val() === auth.uid" },
               "nome": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
@@ -28,7 +28,7 @@
           "membros": {
             "$uid": {
               ".read": "auth != null && auth.uid === $uid",
-              ".write": "auth != null && auth.uid === $uid && !data.exists()",
+              ".write": "auth != null && auth.uid === $uid && (!data.exists() || !newData.exists())",
               ".validate": "newData.isString() && newData.parent().parent().child('jogadores').child(newData.val()).child('uid').val() === auth.uid"
             }
           },
@@ -48,12 +48,19 @@
             "j": { ".validate": "newData.isString() && newData.val().length < 20000" },
             "$outro": { ".validate": false }
           },
+          "individual": {
+            ".read": "auth != null && root.child('salas').child($jogo).child($codigo).child('membros').child(auth.uid).exists()",
+            "$lugar": {
+              ".write": "auth != null && root.child('salas').child($jogo).child($codigo).child('membros').child(auth.uid).val() === $lugar",
+              ".validate": "newData.isString() && newData.val().length <= 4000"
+            }
+          },
           "revelado": {
             ".read": "auth != null && root.child('salas').child($jogo).child($codigo).child('membros').child(auth.uid).exists()",
             "$pilha": {
               "$i": {
                 ".write": "auth != null && newData.exists() && root.child('salas').child($jogo).child($codigo).child('membros').child(auth.uid).exists()",
-                ".validate": "newData.isString() && (!data.exists() || newData.val() === data.val() || newData.val() === 'todos') && newData.val().matches(/^(todos|[0-9])$/)"
+                ".validate": "newData.isString() && (!data.exists() || newData.val() === data.val() || newData.val() === 'todos') && newData.val().matches(/^(todos|[0-9]{1,2})$/)"
               }
             }
           },
