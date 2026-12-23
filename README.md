@@ -1,1 +1,32 @@
-# jogos
+# Jogos Bíblicos
+
+Jogos de mesa com histórias da Bíblia, para jogar com os celulares do grupo.
+
+**Jogar:** https://daruanapp.github.io/jogos/
+
+| Jogo | Jogadores | Celulares |
+|---|---|---|
+| Os Mercadores de Salomão | 2 | um para cada |
+| Chibolete | 3 a 12 | um para todos ou um para cada |
+
+## Pastas
+
+- `index.html`: menu com a lista de jogos.
+- `comum/`: o que todos os jogos usam. `salas.js` cuida das salas (abrir, entrar, reconectar, segredos de cada jogador), `qrcode.js` desenha o QR code e `firebase-config.js` aponta para o projeto Firebase.
+- `firebase/regras.json`: regras de acesso do Realtime Database. Se mudar, precisa ser colada de novo no console do Firebase.
+- `salomao/`, `chibolete/`: um jogo por pasta.
+- `testes/`: partidas automáticas entre celulares simulados.
+
+## Criar um jogo novo
+
+1. Crie uma pasta com o nome do jogo e um `index.html`.
+2. Importe `../comum/salas.js` e chame `conectar({ config, jogo: 'nome-do-jogo', lugares: 4 })`. O começo do arquivo explica o uso.
+3. Copie um bloco do menu em `index.html` e troque o endereço, a ilustração e os textos.
+
+## Testes
+
+Na pasta `testes`: `npm install`, `npx playwright install chromium` e depois `npm run regras`, `npm run salomao`, `npm run chibolete` ou `npm run menu`.
+
+## Créditos
+
+Fontes Rakkas, Suez One e Alegreya Sans, sob a licença SIL Open Font. Gerador de QR code de Kazuhiko Arase, sob a licença MIT.

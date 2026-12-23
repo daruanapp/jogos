@@ -58,7 +58,7 @@ function mostrarInicio({ convite = null } = {}) {
       <button type="button" class="bt leve" data-a="codigo">Entrar com um código</button>
       ${antiga ? `<button type="button" class="bt texto" data-a="voltar">Voltar para a sala ${esc(antiga)}</button>` : ''}`}
     <p class="falha" role="alert"></p>
-    <button type="button" class="bt texto" data-a="regras">Como jogar</button></form></div>`;
+    <div class="par"><button type="button" class="bt texto" data-a="regras">Como jogar</button><a class="bt texto" href="../">Outros jogos</a></div></form></div>`;
   const form = $('form', tela), falha = $('.falha', tela), campo = $('#nome');
   const pronto = () => {
     const n = limparNome(campo.value);
@@ -162,11 +162,12 @@ function mostrarSala() {
     <p class="cod" aria-label="Código da sala: ${[...sala.codigo].join(' ')}">${sala.codigo}</p>
     <div class="lugares">${jogadores.map((j, i) => (j ? `<div class="lugar">${figura('camelo')}<b>${esc(j.nome)}</b><span>${i === eu() ? 'você' : j.online ? 'na sala' : 'desconectou'}</span></div>` : `<div class="lugar vago">${figura('camelo')}<b>Esperando…</b><span>lugar vago</span></div>`)).join('')}</div>
     ${completa ? '<button class="bt" data-a="dar">Distribuir as cartas</button>' : '<button class="bt leve" data-a="convite">Enviar o convite</button>'}
-    <button class="bt texto" data-a="regras">Como jogar</button></div>`;
+    <div class="par"><button class="bt texto" data-a="regras">Como jogar</button><button class="bt texto" data-a="desistir">Sair da sala</button></div></div>`;
   $('.sala', tela).onclick = async (ev) => {
     const a = ev.target.closest('[data-a]')?.dataset.a;
     if (a === 'regras') abrirRegras();
     if (a === 'convite') convidar(link);
+    if (a === 'desistir') { const s = sala; sala = null; guarda.por('sala', ''); limparEndereco(); mostrarInicio(); try { await s.desistir(); } catch { /* sem rede */ } }
     if (a === 'dar') darCartas(ev.target.closest('button'), () => R.distribuir({ partida: 1, rodada: 1, selos: [0, 0], primeiro: R.sortearQuemComeca() }));
   };
 }

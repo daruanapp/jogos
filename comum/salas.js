@@ -12,6 +12,10 @@
 //   sala.aoMudar(({ jogadores, estado }) => { ... });
 //   await sala.publicar(estado, { esconder: { baralho: [...] }, revelar: { 'baralho/0': 'todos' } });
 //   const carta = await sala.ler('baralho', 0);
+//
+// Quando várias pessoas podem mexer no estado ao mesmo tempo, use sala.mudar(fn): ela refaz a mudança
+// sobre o estado mais novo se outra pessoa publicar antes. Para avisos individuais (votei, estou pronto),
+// use sala.registrar({ individual: 'texto' }), que não disputa com ninguém.
 
 const VERSAO = '13.5.1';
 const CDN = `https://www.gstatic.com/firebasejs/${VERSAO}`;
@@ -120,12 +124,13 @@ export async function conectar({ config, jogo, lugares = 2 }) {
     const base = raiz(codigo);
     const cache = new Map();
     const soltar = [];
-    let ouvinte = null, seq = 0, estado = null, jogadores = null, presenca = {}, conectado = false, ativa = true;
+    let ouvinte = null, seq = 0, estado = null, jogadores = null, presenca = {}, individuais = {}, conectado = false, ativa = true, diferenca = 0;
 
     const avisar = () => {
       if (!ativa || !ouvinte || !jogadores) return;
       ouvinte({
         jogadores: Array.from({ length: lugares }, (_, i) => (jogadores[i] ? { nome: jogadores[i].nome, online: i === lugar ? conectado : !!presenca?.[i] } : null)),
+        individuais: Array.from({ length: lugares }, (_, i) => individuais?.[i] ?? null),
         estado, seq, conectado,
       });
     };
@@ -135,7 +140,9 @@ export async function conectar({ config, jogo, lugares = 2 }) {
       ouvinte = fn;
       ouvir(`${base}/jogadores`, (v) => { jogadores = v; });
       ouvir(`${base}/presenca`, (v) => { presenca = v || {}; });
+      ouvir(`${base}/individual`, (v) => { individuais = v || {}; });
       ouvir(`${base}/publico`, (v) => { seq = v?.seq || 0; estado = v ? JSON.parse(v.j) : null; });
+      soltar.push(D.onValue(D.ref(db, '.info/serverTimeOffset'), (s) => { diferenca = s.val() || 0; }));
       ouvir('.info/connected', (v) => {
         conectado = !!v;
         if (!v) return;
@@ -144,13 +151,32 @@ export async function conectar({ config, jogo, lugares = 2 }) {
       });
     }
 
-    async function publicar(novo, { esconder = {}, revelar = {} } = {}) {
-      const m = { publico: { seq: seq + 1, por: String(lugar), j: JSON.stringify(novo) } };
-      for (const [pilha, itens] of Object.entries(esconder)) itens.forEach((v, i) => { m[`oculto/${pilha}/${i}`] = v; });
-      for (const [k, quem] of Object.entries(revelar)) m[`revelado/${k}`] = quem;
+    // esconder: { pilha: [valores] } ou { pilha: { indice: valor } }. revelar: { 'pilha/indice': 'todos' ou lugar }.
+    const segredos = ({ esconder = {}, revelar = {}, individual } = {}) => {
+      const m = {};
+      for (const [pilha, itens] of Object.entries(esconder)) for (const [i, v] of Object.entries(itens)) m[`oculto/${pilha}/${i}`] = v;
+      for (const [k, quem] of Object.entries(revelar)) m[`revelado/${k}`] = String(quem);
+      if (individual !== undefined) m[`individual/${lugar}`] = String(individual);
+      return m;
+    };
+    async function publicar(novo, extras) {
+      const m = { publico: { seq: seq + 1, por: String(lugar), j: JSON.stringify(novo) }, ...segredos(extras) };
       try { await gravar(codigo, m); }
       catch (e) { throw negado(e) ? new ErroDeSala('desatualizado', 'A mesa mudou antes da sua jogada. Tente de novo.') : e; }
     }
+
+    // fn recebe uma cópia do estado e devolve { estado, esconder, revelar }, ou nada para desistir.
+    async function mudar(fn) {
+      for (let t = 0; ; t++) {
+        const r = fn(estado && JSON.parse(JSON.stringify(estado)));
+        if (!r) return false;
+        try { await publicar(r.estado, r); return true; }
+        catch (e) { if (e.tipo !== 'desatualizado' || t >= 12) throw e; }
+        await new Promise((ok) => setTimeout(ok, 80 + Math.random() * 160 * (t + 1)));
+      }
+    }
+    const registrar = (extras) => gravar(codigo, segredos(extras));
+    const agora = () => Date.now() + diferenca;
 
     // Lê um segredo já revelado para este jogador. Guarda o que já leu.
     function lerSegredo(pilha, i) {
@@ -177,7 +203,13 @@ export async function conectar({ config, jogo, lugares = 2 }) {
       soltar.forEach((f) => f());
       try { await D.set(D.ref(db, `${base}/presenca/${lugar}`), false); } catch { /* sem rede: o servidor percebe sozinho */ }
     }
-    return { codigo, lugar, aoMudar, publicar, ler: lerSegredo, sair };
+    // Libera o lugar para outra pessoa. Só faz sentido antes de a partida começar.
+    async function desistir() {
+      ativa = false;
+      soltar.forEach((f) => f());
+      await gravar(codigo, { [`jogadores/${lugar}`]: null, [`membros/${uid}`]: null, [`presenca/${lugar}`]: null });
+    }
+    return { codigo, lugar, aoMudar, publicar, mudar, registrar, agora, ler: lerSegredo, sair, desistir };
   }
 
   return { uid, criar, consultar, entrar };
