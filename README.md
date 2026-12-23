@@ -7,6 +7,7 @@ Jogos de mesa com histórias da Bíblia, para jogar com os celulares do grupo.
 | Jogo | Jogadores | Celulares |
 |---|---|---|
 | Os Mercadores de Salomão | 2 | um para cada |
+| Babelês | 2 a 5 | um para cada |
 | Chibolete | 3 a 12 | um para todos ou um para cada |
 | JOIO | 5 a 15, mais o narrador | só o do narrador ou um para cada |
 
@@ -15,7 +16,7 @@ Jogos de mesa com histórias da Bíblia, para jogar com os celulares do grupo.
 - `index.html`: menu com a lista de jogos.
 - `comum/`: o que todos os jogos usam. `salas.js` cuida das salas (abrir, entrar, reconectar, segredos de cada jogador), `qrcode.js` desenha o QR code e `firebase-config.js` aponta para o projeto Firebase.
 - `firebase/regras.json`: regras de acesso do Realtime Database. Se mudar, precisa ser colada de novo no console do Firebase.
-- `salomao/`, `chibolete/`, `joio/`: um jogo por pasta.
+- `salomao/`, `babeles/`, `chibolete/`, `joio/`: um jogo por pasta.
 - `testes/`: partidas automáticas entre celulares simulados.
 
 ## Criar um jogo novo
@@ -26,8 +27,8 @@ Jogos de mesa com histórias da Bíblia, para jogar com os celulares do grupo.
 
 ## Testes
 
-Na pasta `testes`: `npm install`, `npx playwright install chromium` e depois `npm run regras`, `npm run salomao`, `npm run chibolete`, `npm run joio` ou `npm run menu`.
+Na pasta `testes`: `npm install`, `npx playwright install chromium` e depois `npm run regras`, `npm run salomao`, `npm run babeles`, `npm run chibolete`, `npm run joio` ou `npm run menu`.
 
 ## Créditos
 
-Fontes Rakkas, Suez One, Alegreya Sans, Playfair Display e Lato, sob a licença SIL Open Font. Gerador de QR code de Kazuhiko Arase, sob a licença MIT.
+Fontes Rakkas, Changa, Suez One, Alegreya Sans, Playfair Display e Lato, sob a licença SIL Open Font. Gerador de QR code de Kazuhiko Arase, sob a licença MIT.
