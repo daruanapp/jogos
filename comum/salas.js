@@ -1,0 +1,184 @@
+// Salas para jogos entre celulares, sobre o Firebase Realtime Database.
+// Serve para qualquer jogo: ele só diz o nome, quantos lugares tem e o que publicar.
+//
+// Uma sala guarda:
+//   publico   o estado do jogo, visível para todos os jogadores da sala
+//   oculto    pilhas de segredos (baralhos, papéis, fichas), que ninguém lê por padrão
+//   revelado  quem pode ler cada segredo: 'todos' ou o número do lugar de um jogador
+//
+// Uso:
+//   const salas = await conectar({ config: firebaseConfig, jogo: 'salomao', lugares: 2 });
+//   const sala = await salas.criar('Ana');            // ou salas.entrar('BCDF', 'Rui')
+//   sala.aoMudar(({ jogadores, estado }) => { ... });
+//   await sala.publicar(estado, { esconder: { baralho: [...] }, revelar: { 'baralho/0': 'todos' } });
+//   const carta = await sala.ler('baralho', 0);
+
+const VERSAO = '13.5.1';
+const CDN = `https://www.gstatic.com/firebasejs/${VERSAO}`;
+const LETRAS = 'BCDFGHJKLMNPQRSTVWXZ';
+
+export class ErroDeSala extends Error {
+  constructor(tipo, msg) { super(msg); this.tipo = tipo; }
+}
+export const limparCodigo = (t) => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+export const limparNome = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 20);
+const negado = (e) => /permission/i.test(`${e?.code} ${e?.message}`);
+
+function sortearCodigo() {
+  const b = crypto.getRandomValues(new Uint8Array(4));
+  return [...b].map((x) => LETRAS[x % LETRAS.length]).join('');
+}
+
+function comPrazo(promessa, ms, msg) {
+  let t;
+  return Promise.race([
+    promessa,
+    new Promise((_, no) => { t = setTimeout(() => no(new ErroDeSala('conexao', msg)), ms); }),
+  ]).finally(() => clearTimeout(t));
+}
+const SEM_REDE = 'Não consegui falar com o servidor. Confira sua internet e tente de novo.';
+
+export async function conectar({ config, jogo, lugares = 2 }) {
+  if (!config?.databaseURL || !config.apiKey || config.apiKey === 'XXX') throw new ErroDeSala('config', 'As salas ainda não foram configuradas: falta a apiKey do Firebase.');
+  let mods;
+  try {
+    mods = await comPrazo(Promise.all(['app', 'auth', 'database'].map((m) => import(`${CDN}/firebase-${m}.js`))), 20000, SEM_REDE);
+  } catch (e) { throw e instanceof ErroDeSala ? e : new ErroDeSala('conexao', SEM_REDE); }
+  const [{ initializeApp }, A, D] = mods;
+  const app = initializeApp(config);
+  const auth = A.getAuth(app);
+  const db = D.getDatabase(app);
+  let uid;
+  try {
+    await comPrazo(auth.authStateReady(), 15000, SEM_REDE);
+    if (!auth.currentUser) await comPrazo(A.signInAnonymously(auth), 15000, SEM_REDE);
+    uid = auth.currentUser.uid;
+  } catch (e) {
+    if (e instanceof ErroDeSala) throw e;
+    if (/api-key/.test(e.code)) throw new ErroDeSala('config', 'A apiKey do Firebase não é válida. Confira o arquivo de configuração.');
+    if (/operation-not-allowed|configuration-not-found|admin-restricted/.test(e.code)) throw new ErroDeSala('config', 'Falta ativar o login Anônimo no Firebase.');
+    throw new ErroDeSala('conexao', SEM_REDE);
+  }
+
+  const raiz = (codigo) => `salas/${jogo}/${codigo}`;
+  const ler = async (caminho) => (await comPrazo(D.get(D.ref(db, caminho)), 15000, SEM_REDE)).val();
+  const gravar = (codigo, mudancas) => comPrazo(D.update(D.ref(db, raiz(codigo)), mudancas), 15000, SEM_REDE);
+
+  async function criar(nome) {
+    nome = limparNome(nome);
+    for (let tentativa = 0; tentativa < 6; tentativa++) {
+      const codigo = sortearCodigo();
+      const info = await ler(`${raiz(codigo)}/info`);
+      if (info) {
+        if (info.criada > Date.now() - 864e5) continue;
+        try { await comPrazo(D.remove(D.ref(db, raiz(codigo))), 15000, SEM_REDE); } catch { continue; }
+      }
+      try {
+        await gravar(codigo, {
+          info: { criada: D.serverTimestamp(), lugares: Object.fromEntries(Array.from({ length: lugares }, (_, i) => [i, true])) },
+          'jogadores/0': { uid, nome },
+          [`membros/${uid}`]: '0',
+        });
+      } catch (e) {
+        if (negado(e) && tentativa < 5) continue;
+        if (negado(e)) throw new ErroDeSala('config', 'O banco recusou a sala. Confira se as regras foram publicadas no Firebase.');
+        throw e;
+      }
+      return abrir(codigo, 0);
+    }
+    throw new ErroDeSala('conexao', 'Não consegui abrir a sala. Tente de novo.');
+  }
+
+  // Diz como está uma sala antes de entrar.
+  async function consultar(codigo) {
+    const [info, jogadores, meu] = await Promise.all([
+      ler(`${raiz(codigo)}/info`), ler(`${raiz(codigo)}/jogadores`), ler(`${raiz(codigo)}/membros/${uid}`),
+    ]);
+    if (!info) return { existe: false };
+    const lista = Object.keys(info.lugares).map((i) => jogadores?.[i] || null);
+    return { existe: true, meuLugar: meu === null ? null : Number(meu), cheia: lista.every(Boolean), nomes: lista.map((j) => j?.nome || null) };
+  }
+
+  async function entrar(codigo, nome) {
+    codigo = limparCodigo(codigo);
+    nome = limparNome(nome);
+    for (let tentativa = 0; tentativa < 3; tentativa++) {
+      const s = await consultar(codigo);
+      if (!s.existe) throw new ErroDeSala('inexistente', `Não existe uma sala com o código ${codigo}.`);
+      if (s.meuLugar !== null) return abrir(codigo, s.meuLugar);
+      const livre = s.nomes.findIndex((n) => n === null);
+      if (livre < 0) throw new ErroDeSala('cheia', 'Essa sala já está completa.');
+      try {
+        await gravar(codigo, { [`jogadores/${livre}`]: { uid, nome }, [`membros/${uid}`]: String(livre) });
+        return abrir(codigo, livre);
+      } catch (e) { if (!negado(e)) throw e; }
+    }
+    throw new ErroDeSala('cheia', 'Essa sala já está completa.');
+  }
+
+  function abrir(codigo, lugar) {
+    const base = raiz(codigo);
+    const cache = new Map();
+    const soltar = [];
+    let ouvinte = null, seq = 0, estado = null, jogadores = null, presenca = {}, conectado = false, ativa = true;
+
+    const avisar = () => {
+      if (!ativa || !ouvinte || !jogadores) return;
+      ouvinte({
+        jogadores: Array.from({ length: lugares }, (_, i) => (jogadores[i] ? { nome: jogadores[i].nome, online: i === lugar ? conectado : !!presenca?.[i] } : null)),
+        estado, seq, conectado,
+      });
+    };
+    const ouvir = (caminho, fn, seFalhar) => soltar.push(D.onValue(D.ref(db, caminho), (s) => { fn(s.val()); avisar(); }, seFalhar));
+
+    function aoMudar(fn) {
+      ouvinte = fn;
+      ouvir(`${base}/jogadores`, (v) => { jogadores = v; });
+      ouvir(`${base}/presenca`, (v) => { presenca = v || {}; });
+      ouvir(`${base}/publico`, (v) => { seq = v?.seq || 0; estado = v ? JSON.parse(v.j) : null; });
+      ouvir('.info/connected', (v) => {
+        conectado = !!v;
+        if (!v) return;
+        const eu = D.ref(db, `${base}/presenca/${lugar}`);
+        D.onDisconnect(eu).set(false).then(() => ativa && D.set(eu, true)).catch(() => {});
+      });
+    }
+
+    async function publicar(novo, { esconder = {}, revelar = {} } = {}) {
+      const m = { publico: { seq: seq + 1, por: String(lugar), j: JSON.stringify(novo) } };
+      for (const [pilha, itens] of Object.entries(esconder)) itens.forEach((v, i) => { m[`oculto/${pilha}/${i}`] = v; });
+      for (const [k, quem] of Object.entries(revelar)) m[`revelado/${k}`] = quem;
+      try { await gravar(codigo, m); }
+      catch (e) { throw negado(e) ? new ErroDeSala('desatualizado', 'A mesa mudou antes da sua jogada. Tente de novo.') : e; }
+    }
+
+    // Lê um segredo já revelado para este jogador. Guarda o que já leu.
+    function lerSegredo(pilha, i) {
+      const k = `${pilha}/${i}`;
+      if (!cache.has(k)) {
+        const p = (async () => {
+          for (let t = 0; ; t++) {
+            try {
+              const v = await ler(`${base}/oculto/${k}`);
+              if (v !== null) return v;
+            } catch (e) { if (t >= 4) throw e; }
+            if (t >= 4) throw new ErroDeSala('conexao', SEM_REDE);
+            await new Promise((ok) => setTimeout(ok, 250 * (t + 1)));
+          }
+        })();
+        p.catch(() => cache.delete(k));
+        cache.set(k, p);
+      }
+      return cache.get(k);
+    }
+
+    async function sair() {
+      ativa = false;
+      soltar.forEach((f) => f());
+      try { await D.set(D.ref(db, `${base}/presenca/${lugar}`), false); } catch { /* sem rede: o servidor percebe sozinho */ }
+    }
+    return { codigo, lugar, aoMudar, publicar, ler: lerSegredo, sair };
+  }
+
+  return { uid, criar, consultar, entrar };
+}
