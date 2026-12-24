@@ -225,7 +225,7 @@ function mostrarMesa(nova) {
   document.title = minha ? 'Sua vez! | Babelês' : 'Babelês';
   por(`<div class="mesa"><div class="cima">
     <header class="faixa"><h1>${minha ? 'Sua vez' : `Vez de ${nome(e.vez)}`}</h1><span class="pips" role="img" aria-label="${e.acoes} de 2 ações restantes">${[0, 1].map((k) => `<i class="${k < e.acoes ? '' : 'foi'}"></i>`).join('')}</span>
-      <button type="button" class="mais" data-a="menu" aria-label="Abrir menu"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.200"/><circle cx="12" cy="12" r="2.200"/><circle cx="12" cy="19" r="2.200"/></svg></button></header>
+      <button type="button" class="lista" data-a="palavras">Palavras</button><button type="button" class="mais" data-a="menu" aria-label="Abrir menu"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.200"/><circle cx="12" cy="12" r="2.200"/><circle cx="12" cy="19" r="2.200"/></svg></button></header>
     ${fato(e, nova)}${desenhoDaTorre(e, nova)}
     <ul class="outros" aria-label="Os outros jogadores">${outros.map((q) => `<li class="outro ${q === e.vez ? 'vez' : ''}"><b>${nome(q)}</b>${jogadores[q]?.online ? '' : '<span class="mudo">desconectou</span>'}${e.mesa[q] ? '<span class="mudo">sem palavras até a sua vez</span>' : e.maos[q].length < 4 ? `<span class="mudo">${e.maos[q].length} palavras</span>` : ''}<div class="tem">${estoque(e, q) || '<span class="nota">Sem materiais</span>'}</div></li>`).join('')}</ul></div>
     ${jogando() ? baixo(e) : '<section class="baixo"><p class="dica">Partida em andamento. Você entra na próxima.</p></section>'}</div>`);
@@ -267,8 +267,7 @@ function situacao(e) {
     }
     if (sel.modo === 'mostrar') return { dica: 'Toque em uma palavra ou construção fechada para mostrar a todos.', palavras: true, fechadas: true, max: 1, botoes: `<div class="par">${bt('Voltar', 'voltar', 'leve')}${bt('Mostrar', 'mostrarUma', '', sel.cartas.length ? '' : 'disabled')}</div>` };
     const mudos = e.ordem.every((q) => q === eu() || e.mesa[q]);
-    return { dica: mudos ? 'Ninguém pode receber ordens agora. Mostre uma carta.' : `<b>Fale uma palavra em voz alta</b> para alguém. ${e.acoes === 2 ? 'Você tem 2 ações.' : 'Falta 1 ação.'}`,
-      antes: mudos ? '' : `<p class="palavras" aria-label="Palavras do jogo">${PALAVRAS.map((x, i) => `<span class="${i < 4 ? 'ini' : ''}">${x}</span>`).join('')}</p>`, botoes: bt('Mostrar uma carta', 'modoMostrar', 'leve') };
+    return { dica: mudos ? 'Ninguém pode receber ordens agora. Mostre uma carta.' : `<b>Fale uma palavra em voz alta</b> para alguém. ${e.acoes === 2 ? 'Você tem 2 ações.' : 'Falta 1 ação.'}`, botoes: bt('Mostrar uma carta', 'modoMostrar', 'leve') };
   }
   if (e.mesa[eu()]) return { dica: 'Suas palavras estão na mesa. Ninguém pode lhe dar ordens até a sua vez.' };
   if (!e.acoes) return { dica: `${vez} vai pegar uma ideia.` };
@@ -322,7 +321,7 @@ const ACOES = {
     try { if (navigator.share) return void await navigator.share({ title: 'Babelês', text: `Entre na minha sala do Babelês: ${sala.codigo}`, url }); await navigator.clipboard.writeText(url); avisar('Link copiado'); }
     catch (e) { if (e.name !== 'AbortError') avisar(`Envie este código: ${sala.codigo}`); }
   },
-  regras: () => abrirRegras(), desistir: () => sairDaSala(true), sair: () => sairDaSala(false), menu: () => abrirMenu(),
+  regras: () => abrirRegras(), desistir: () => sairDaSala(true), sair: () => sairDaSala(false), menu: () => abrirMenu(), palavras: () => abrirPalavras(),
   carta: (b) => {
     const r = b.dataset.r, s = situacao(estado);
     if (s.dar) { if (sel.dar[r] === sel.para) delete sel.dar[r]; else if (r in sel.dar || Object.keys(sel.dar).length < 3) sel.dar[r] = sel.para; else return avisar('Você pode dar no máximo 3 cartas.'); }
@@ -352,12 +351,12 @@ function abrir(html, acoes = {}) {
 }
 function abrirMenu() {
   const mando = anfitriao() === eu();
-  abrir(`<h2 id="tit-janela">Sala ${sala.codigo}</h2><p>Se alguém cair, é só abrir o link de novo pelo mesmo celular.</p>${bt('Continuar jogando', 'fecha')}${bt('Palavras do jogo', 'palavras', 'leve')}${bt('Como jogar', 'regras', 'leve')}${mando ? bt('Encerrar a partida', 'encerrar', 'texto') : ''}${bt('Sair para o início', 'sair', 'texto')}`,
-    { palavras: abrirPalavras, regras: abrirRegras, sair: () => sairDaSala(false), encerrar: () => abrir(`<h2 id="tit-janela">Encerrar a partida?</h2><p>A torre se perde, e todos voltam para a sala.</p>${bt('Encerrar', 'sim')}${bt('Continuar jogando', 'fecha', 'leve')}`, { sim: () => ACOES.paraSala() }) });
+  abrir(`<h2 id="tit-janela">Sala ${sala.codigo}</h2><p>Se alguém cair, é só abrir o link de novo pelo mesmo celular.</p>${bt('Continuar jogando', 'fecha')}${bt('Como jogar', 'regras', 'leve')}${mando ? bt('Encerrar a partida', 'encerrar', 'texto') : ''}${bt('Sair para o início', 'sair', 'texto')}`,
+    { regras: abrirRegras, sair: () => sairDaSala(false), encerrar: () => abrir(`<h2 id="tit-janela">Encerrar a partida?</h2><p>A torre se perde, e todos voltam para a sala.</p>${bt('Encerrar', 'sim')}${bt('Continuar jogando', 'fecha', 'leve')}`, { sim: () => ACOES.paraSala() }) });
 }
 const tabelaDePalavras = () => `<div class="tab">${ORDENS.map((o, i) => `<b>${PALAVRAS[i]}</b>${icone(`ord-${i}`)}<span><b style="font-family:inherit;font-size:inherit">${o.nome}</b>. ${o.faz}</span>`).join('')}</div>`;
 function abrirPalavras() {
-  abrir(`<h2 id="tit-janela">Palavras do jogo</h2><h3>No começo, para todos</h3>${tabelaDePalavras()}<h3>Palavras novas</h3><p class="palavras">${PALAVRAS.slice(4).map((x) => `<span class="ini">${x}</span>`).join('')}</p><p>Cada palavra nova pode ser qualquer uma das quatro ordens. Depende de quem a tem.</p>${bt('Voltar', 'fecha')}`);
+  abrir(`<h2 id="tit-janela">Palavras do jogo</h2><h3>No começo, para todos</h3>${tabelaDePalavras()}<h3>Palavras novas</h3><p class="palavras">${PALAVRAS.slice(4).map((x) => `<span class="ini">${x}</span>`).join('')}</p><p>Cada palavra nova pode ser qualquer uma das quatro ordens, conforme quem a tem. Uma pessoa pode até ter a mesma palavra em duas ordens.</p>${bt('Voltar', 'fecha')}`);
 }
 function abrirRegras() {
   abrir(`<h2 id="tit-janela">Como jogar</h2>
@@ -369,7 +368,7 @@ function abrirRegras() {
     <h3>As palavras do começo</h3>${tabelaDePalavras()}
     <p>No preparo, cada pessoa já troca uma delas em segredo. Com o tempo, a mesma palavra pode ser uma ordem para você e outra para o vizinho.</p>
     <h3>O que pode ser dito</h3>
-    <p>Só as palavras do jogo. As suas palavras e construções fechadas são segredo: só mostre com uma ação ou com a ordem Mostrar. O jogo não anota o que já apareceu. <b>Prestem atenção e guardem de cabeça.</b></p>
+    <p>Só as palavras do jogo, que estão sempre no botão Palavras. As suas palavras e construções fechadas são segredo: só mostre com uma ação ou com a ordem Mostrar. O jogo não anota o que já apareceu. <b>Prestem atenção e guardem de cabeça.</b></p>
     <h3>Vale lembrar</h3>
     <ul><li>Cada construção custa 3 materiais. Você guarda até 7.</li><li>As construções entram sempre na camada mais baixa que não está pronta.</li><li>Se você tiver a mesma palavra em duas cartas, escolha qual cumprir.</li></ul>
     <h3>Com cartas de Confusão</h3><p>Quem não entende uma ordem pega uma carta de Confusão, com um castigo para cumprir na hora.</p>

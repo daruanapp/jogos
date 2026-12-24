@@ -56,11 +56,12 @@ button{cursor:pointer;border:0;background:none;padding:0}
 /* mesa */
 .mesa{max-width:540px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
 .cima{flex:1;padding:calc(6px + env(safe-area-inset-top)) 12px 14px;display:grid;gap:10px;align-content:start}
-.faixa{display:flex;align-items:center;gap:10px;min-height:44px}
+.faixa{display:flex;align-items:center;gap:10px;min-height:44px;position:sticky;top:0;z-index:2;background:var(--chao);margin:0 -12px;padding:4px 12px}
+.lista{min-height:44px;padding:4px 12px;border-radius:8px;background:var(--junta);font-weight:700;flex:none}
 .faixa h1{font-size:21px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.4}
 .pips{display:flex;gap:4px}
 .pips i{width:14px;height:14px;border-radius:3px;background:var(--turquesa)}.pips i.foi{background:none;box-shadow:inset 0 0 0 2px var(--linha)}
-.mais{width:44px;height:44px;margin-inline-end:-8px;display:grid;place-items:center;flex:none}
+.mais{width:40px;height:44px;margin-inline-end:-8px;display:grid;place-items:center;flex:none}
 .mais svg{width:24px;height:24px;fill:var(--areia)}
 .fato{background:var(--parede);border-radius:8px;padding:10px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:76px}
 .fato p{flex:1 1 150px;line-height:1.3;text-wrap:pretty}
