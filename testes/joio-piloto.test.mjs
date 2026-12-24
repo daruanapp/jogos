@@ -30,16 +30,22 @@ function jogar(n, { fora = [], escolha, papeis, maxDias = 60, olhar } = {}) {
 /** Separa as falas por noite e confere a sequência de chamadas. */
 function noites(falas) { const l = []; for (const f of falas) { if (/Vejam o número/.test(f.t)) l.push([]); const m = /^Número (\d+)\. (Abra|Feche)/.exec(f.t); if (m) l.at(-1).push([+m[1], m[2], f.agora]); } return l; }
 
-test('de 5 a 15 jogadores, toda noite chama sempre a mesma quantidade, na ordem e com pausa mínima', () => {
-  let total = 0, curtas = 0;
-  for (let k = 0; k < 330; k++) { const n = 5 + (k % 11), { D, falas } = jogar(n), l = noites(falas); assert.ok(['good', 'evil'].includes(D.estado.winner)); assert.equal(D.estado.inconsistency, null);
-    l.forEach((x, i) => { total++; const abre = x.filter((y) => y[1] === 'Abra'); const interrompida = i === l.length - 1 && abre.length < n; if (interrompida) curtas++; else assert.equal(abre.length, n, `${n} jogadores, noite ${i + 1}`); abre.forEach((y, q) => assert.equal(y[0], q + 1));
+test('de 5 a 15 jogadores, a noite chama só quem precisa, e a conta não cai quando alguém morre', () => {
+  let total = 0, curtas = 0, fingidas = 0, vivas = 0; const menos = {};
+  for (let k = 0; k < 440; k++) { const n = 5 + (k % 11), planos = []; let teto, com = 0;
+    const { D, falas } = jogar(n, { olhar: (D) => { if (D.etapa !== 'numeros' || planos[D.estado.round - 1]) return; const N = D.noite, s = D.estado, ids = N.ordem.filter(Boolean); teto ??= D.teto; assert.equal(D.teto, teto, 'a base não muda');
+      const age = new Set(J.passosDaNoite(s).filter((x) => !x.feito).map((x) => x.playerId)); for (const id of [...age, ...Object.keys(N.avisos)]) assert.ok(ids.includes(id), 'quem tem o que ver é chamado'); const u = J.comPapel(s, 'usurpador'), at = J.passosDaNoite(s).find((x) => x.tipo === 'ataque');
+      if (u?.alive && at) assert.ok(ids.indexOf(u.id) > ids.indexOf(at.playerId), 'o Usurpador vem depois do ataque'); for (const id of ids) assert.ok(age.has(id) || N.avisos[id] || id === u?.id, 'ninguém é chamado à toa'); assert.equal(new Set(ids).size, ids.length);
+      assert.ok(ids.every((id) => s.players.find((p) => p.id === id).alive)); assert.ok(N.total <= n && N.total >= teto && N.total <= teto + 1, `${N.total} chamadas, base ${teto}, ${n} jogadores`); assert.equal(N.ordem.length, N.total);
+      const nums = N.vivos.map((id) => N.num[id]); assert.equal(new Set(nums).size, nums.length); for (const id of N.vivos) assert.equal(N.num[id] <= N.total, ids.includes(id)); fingidas += N.total - ids.length; vivas += ids.length; planos[s.round - 1] = N.total; menos[n] = Math.max(menos[n] || 0, n - N.total); } }), l = noites(falas);
+    assert.ok(['good', 'evil'].includes(D.estado.winner)); assert.equal(D.estado.inconsistency, null);
+    l.forEach((x, i) => { total++; const abre = x.filter((y) => y[1] === 'Abra'); const interrompida = i === l.length - 1 && abre.length < planos[i]; if (interrompida) curtas++; else assert.equal(abre.length, planos[i], `${n} jogadores, noite ${i + 1}`); abre.forEach((y, q) => assert.equal(y[0], q + 1));
       for (let q = 0; q + 1 < x.length; q += 2) { assert.equal(x[q][0], x[q + 1][0]); assert.equal(x[q + 1][1], 'Feche'); assert.ok(x[q + 1][2] - x[q][2] >= TEMPO.minimo, 'pausa mínima'); if (x[q + 2]) assert.ok(x[q + 2][2] - x[q + 1][2] >= TEMPO.entre); } }); }
-  console.log(`     ${total} noites, ${curtas} interrompidas porque a partida acabou nelas`);
+  console.log(`     ${total} noites, ${curtas} interrompidas porque a partida acabou nelas; ${vivas} chamadas de verdade e ${fingidas} fingidas; até quantas a menos que a mesa: ${JSON.stringify(menos)}`); assert.ok(fingidas > 100);
 });
-test('os números são sorteados: quem não age, ou já morreu, cai em qualquer lugar', () => {
-  const pos = {}; for (let k = 0; k < 500; k++) { const n = 7; jogar(n, { maxDias: 3, olhar: (D) => { if (D.etapa === 'numeros' && D.estado.round === 2 && !D.contou) { D.contou = 1; const f = D.estado.players.find((p) => p.roleId === 'fe'); if (f) (pos[D.noite.num[f.id]] = (pos[D.noite.num[f.id]] || 0) + 1); assert.deepEqual([...D.noite.ordem].sort(), D.estado.players.map((p) => p.id).sort()); } } }); }
-  assert.equal(Object.keys(pos).length, 7, JSON.stringify(pos));
+test('a chamada fingida cai em qualquer lugar da noite, e quem não é chamado sabe disso pelo próprio celular', () => {
+  const pos = {}; let fora = 0; for (let k = 0; k < 500; k++) { jogar(7, { maxDias: 3, olhar: (D) => { if (D.etapa === 'numeros' && D.estado.round === 2 && !D.contou) { D.contou = 1; D.noite.ordem.forEach((id, i) => { if (!id) pos[i + 1] = (pos[i + 1] || 0) + 1; }); } } }).msgs.forEach((m) => { if (m.o.t === 'num' && m.o.fora) fora++; }); }
+  assert.ok(Object.keys(pos).length >= 6, JSON.stringify(pos)); assert.ok(fora > 500);
 });
 test('cada mensagem da noite vai só para quem foi chamado, e quem morreu não recebe nada', () => {
   for (let k = 0; k < 120; k++) { let mortos = new Set(); const n = 5 + (k % 11); jogar(n, { olhar: (D) => { if (D.etapa === 'chamada' && D.noite.sub === 'tela') { const id = D.noite.ordem[D.noite.k], s = D.mapa[id]; assert.ok(D.noite.vivos.includes(id)); assert.equal(D.msgs[s].end[0], D.noite.msg); for (const [x, m] of Object.entries(D.msgs)) if (+x !== s) assert.equal(m.t, 'num'); } } }); }

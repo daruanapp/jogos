@@ -172,25 +172,42 @@ export function criarPiloto(J, acaso = (n) => Math.floor(Math.random() * n)) {
   function iniciarNoite(D, ctx) {
     faz(D, D.estado.phase === 'setup' ? 'iniciar' : 'anoitecer', { confirmarPersonalizada: true });
     D.dia = null; D.msgs = {}; D.etapa = 'numeros'; D.ini = ctx.agora;
-    D.noite = { avisos: {}, ordem: [], num: {}, prontos: {}, k: -1, sub: '', fila: [], total: D.estado.players.length };
+    D.noite = { avisos: {}, ordem: [], num: {}, prontos: {}, k: -1, sub: '', fila: [], total: 0 };
     recolherAvisos(D);
-    // Quem age vem na ordem das regras. Quem não age, e quem já morreu, entra em lugares sorteados: são sempre todos os números.
-    const passos = J.passosDaNoite(D.estado).filter((x) => !x.feito), ordem = passos.map((x) => x.playerId), ataque = passos.find((x) => x.tipo === 'ataque')?.playerId, usurpador = J.comPapel(D.estado, 'usurpador');
-    for (const p of embaralhar(D.estado.players.filter((x) => !ordem.includes(x.id)))) {
-      const de = ataque && usurpador?.id === p.id ? ordem.indexOf(ataque) + 1 : 0; // o Usurpador vem depois do ataque: pode herdar o lugar do Inimigo nesta noite
-      ordem.splice(de + acaso(ordem.length - de + 1), 0, p.id);
+    // Só é chamado quem tem o que ver ou fazer nesta noite, na ordem das regras.
+    const N = D.noite, passos = J.passosDaNoite(D.estado).filter((x) => !x.feito), ataque = passos.find((x) => x.tipo === 'ataque')?.playerId;
+    N.ordem = [...new Set(passos.map((x) => x.playerId))];
+    const poe = (id, de = 0) => N.ordem.splice(de + acaso(N.ordem.length - de + 1), 0, id);
+    for (const id of embaralhar(precisaChamar(D.estado).concat(Object.keys(N.avisos)))) {
+      if (!N.ordem.includes(id)) poe(id, ataque && J.comPapel(D.estado, 'usurpador')?.id === id ? N.ordem.indexOf(ataque) + 1 : 0); // o Usurpador vem depois do ataque: pode herdar o lugar do Inimigo nesta noite
     }
-    D.noite.ordem = ordem; ordem.forEach((id, i) => { D.noite.num[id] = i + 1; });
-    D.noite.vivos = vivos(D).map((p) => p.id);
-    for (const id of D.noite.vivos) mandar(D, id, { t: 'num', n: D.noite.num[id] }, ctx);
+    // As chamadas que faltam são fingidas (0): um número que ninguém tem. Assim a conta não cai quando morre alguém que agia à noite.
+    D.teto ??= noiteMaisCheia(D.estado);
+    N.total = Math.max(N.ordem.length, Math.min(D.estado.players.length, D.teto + acaso(2)));
+    while (N.ordem.length < N.total) poe(0);
+    N.ordem.forEach((id, i) => { if (id) N.num[id] = i + 1; });
+    N.vivos = vivos(D).map((p) => p.id);
+    // Quem não será chamado também vê um número, maior que os da noite: de longe, todas as telas são iguais.
+    const fora = embaralhar(N.vivos.filter((id) => !N.num[id])); fora.forEach((id, i) => { N.num[id] = N.total + i + 1; });
+    for (const id of N.vivos) mandar(D, id, { t: 'num', n: N.num[id], ...(fora.includes(id) ? { fora: 1 } : {}) }, ctx);
     ctx.falar(`${D.estado.round === 1 ? 'A primeira noite chegou.' : 'Anoiteceu.'} Vejam o número no celular, decorem e fechem os olhos.`);
+  }
+  /** Quem precisa abrir os olhos nesta noite. Com ataque, o Usurpador sempre abre: se ele só abrisse ao virar Inimigo, daria para perceber. */
+  function precisaChamar(s) {
+    const passos = J.passosDaNoite(s), ids = passos.filter((x) => !x.feito).map((x) => x.playerId), u = J.comPapel(s, 'usurpador');
+    if (u?.alive && passos.some((x) => x.tipo === 'ataque')) ids.push(u.id);
+    return [...new Set(ids)];
+  }
+  /** Quantas chamadas a noite mais cheia pediria com todos vivos. A terceira conta à parte: é a de Falar em Línguas. */
+  function noiteMaisCheia(s) {
+    return Math.max(...[1, 2, 3].map((round) => precisaChamar({ ...s, round, phase: 'night', successionNoticeId: null, nightCompletedStepIds: [], players: s.players.map((p) => ({ ...p, alive: true })) }).length));
   }
   function chamar(D, ctx) {
     const N = D.noite; N.k++;
     if (N.k >= N.total) return amanhecer(D, ctx);
     const id = N.ordem[N.k]; ctx.falar(`Número ${N.k + 1}. Abra os olhos.`);
     N.desde = ctx.agora; N.passoFeito = false; N.mostrou = false; N.fila = [...(N.avisos[id] || [])]; delete N.avisos[id];
-    if (!N.vivos.includes(id)) { N.sub = 'falsa'; N.ate = ctx.agora + TEMPO.falsaMin + acaso(TEMPO.falsaMax - TEMPO.falsaMin); return; }
+    if (!id || !N.vivos.includes(id)) { N.sub = 'falsa'; N.ate = ctx.agora + TEMPO.falsaMin + acaso(TEMPO.falsaMax - TEMPO.falsaMin); return; }
     seguir(D, ctx);
   }
   /** Próxima tela de quem está acordado: cartão, pergunta, resposta ou toque de disfarce. */

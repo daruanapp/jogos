@@ -670,9 +670,9 @@ function noiteDigital() {
   if (E.nt?.f === 'numeros') {
     if (!eu.vivo) return `${cab(`Noite ${E.rod}`, '')}<div class="p-vez"><p>Você não será chamado. Feche os olhos com os outros.</p></div>`;
     const espera = falta.includes(eu.id);
-    return `${cab(`Noite ${E.rod}`, '')}<div class="p-vez"><p>Seu número nesta noite</p><p class="p-grande p-gigante">${n ?? '…'}</p><p>${espera ? `Abra os olhos só quando a voz chamar o número ${n ?? ''}. Ele muda toda noite.` : `Feche os olhos. Falta decorar: ${juntar(falta.map(nj))}.`}</p>${espera ? bt('Decorei', 'decorei', 'ouro') : ''}</div>${botaoCarta()}`;
+    return `${cab(`Noite ${E.rod}`, '')}<div class="p-vez"><p>Seu número nesta noite</p><p class="p-grande p-gigante">${n ?? '…'}</p><p>${espera ? (msg?.fora ? 'Este número não será chamado nesta noite. Fique de olhos fechados até amanhecer.' : `Abra os olhos só quando a voz chamar o número ${n ?? ''}. Não conte a ninguém: ele muda toda noite.`) : `Feche os olhos. Falta decorar: ${juntar(falta.map(nj))}.`}</p>${espera ? bt('Decorei', 'decorei', 'ouro') : ''}</div>${botaoCarta()}`;
   }
-  return `<div class="p-noite"><h1 tabindex="-1">${n ? `Número ${n}` : `Noite ${E.rod}`}</h1><p>${n ? 'Feche os olhos e espere a voz chamar o seu número.' : 'Feche os olhos e espere o dia amanhecer.'}</p>${conectado ? '' : '<p>Sem conexão. Tentando voltar…</p>'}</div>`;
+  return `<div class="p-noite"><h1 tabindex="-1">${n ? `Número ${n}` : `Noite ${E.rod}`}</h1><p>${n && !msg.fora ? 'Feche os olhos e espere a voz chamar o seu número.' : 'Feche os olhos e espere o dia amanhecer.'}</p>${conectado ? '' : '<p>Sem conexão. Tentando voltar…</p>'}</div>`;
 }
 const lerFrase = ([id, tipo, v]) => `${nj(id)} ${tipo === 'alinhamento' ? (v === 'good' ? 'é do bem' : 'é do mal') : `é ${nomeP(v)}`}`;
 function lembrarDefesa() { clearTimeout(lembrete); const eu = meu(); if (E?.def && eu && E.ind?.[0] === eu.id && sala.agora() < E.def.ate) lembrete = setTimeout(desenharJogador, E.def.ate - sala.agora() + 80); }
