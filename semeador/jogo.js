@@ -223,6 +223,7 @@ function mostrarMesa(mudou) {
   document.title = minha ? 'Sua vez! | O Semeador' : 'O Semeador';
   por(`<div class="mesa"><div class="cima">
     <header class="faixa"><h1>${minha ? 'Sua vez' : `Vez de ${nome(e.vez)}`}</h1><span class="rod">Rodada ${e.rodada}</span>
+      <button type="button" class="mais ajuda" data-a="ajuda" aria-label="Ajuda: o que fazer no turno"><span aria-hidden="true">?</span></button>
       <button type="button" class="mais" data-a="menu" aria-label="Abrir menu"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.200"/><circle cx="12" cy="12" r="2.200"/><circle cx="12" cy="19" r="2.200"/></svg></button></header>
     <ul class="pessoas" aria-label="Jogadores">${e.ordem.map((q) => `<li class="${q === e.vez ? 'vez' : ''}" style="${cor(q)}"><button type="button" data-a="pessoa" data-i="${q}"><i class="bola"></i><b>${q === eu() ? 'Você' : nome(q)}</b><span class="pt">${e.pontos[q]}<small> de ${e.meta}</small></span>
       <span class="tem"><span aria-label="${n1(e.maos[q].length, 'carta', 'cartas')} na mão">${icone('mao')}${e.maos[q].length}</span><span aria-label="${n1(col(e, q), 'terreno colhido', 'terrenos colhidos')}">${icone('cesto')}${col(e, q)}</span><span aria-label="${n1(e.fe[q], 'ficha', 'fichas')} de fé">${icone('fe')}${e.fe[q]}</span>${jogadores[q]?.online ? '' : '<span class="mudo">caiu</span>'}</span></button></li>`).join('')}</ul>
@@ -234,8 +235,10 @@ function mostrarMesa(mudou) {
 const col = (e, q) => R.terrasDe(e, q).filter((i) => e.terras[i].colhido).length;
 
 const cartinha = (v, extra = '', tag = 'span') => `<${tag} class="carta" ${extra}>${icone(`carta-${v}`)}<span>${CARTAS[v].nome}</span></${tag}>`;
-const contar = (l) => CARTAS.map((_, v) => l.filter((r) => ver(r) === v).length);
-const minis = (l) => { const n = contar(l); return `<div class="mao">${n.map((k, v) => (k ? `<span class="mini" title="${CARTAS[v].nome}" aria-label="${n1(k, CARTAS[v].nome, CARTAS[v].varios)}">${icone(`carta-${v}`)}${k}</span>` : '')).join('') || '<span class="nota">Nenhuma carta</span>'}</div>`; };
+/** Cartas soltas como na mão de verdade: uma por uma, as iguais lado a lado, nunca somadas em um número. */
+const solta = (v) => `<li class="mini" title="${CARTAS[v].nome}"><span role="img" aria-label="${CARTAS[v].nome}">${icone(`carta-${v}`)}</span></li>`;
+const soltas = (vs) => { const n = vs.length > 9 ? Math.ceil(vs.length / 2) : 9, filas = [vs.slice(0, n), vs.slice(n)].filter((l) => l.length); return `<div class="mao">${filas.map((l) => `<ul>${l.map(solta).join('')}</ul>`).join('') || '<span class="nota">Nenhuma carta</span>'}</div>`; };
+const minis = (l) => soltas(l.map(ver).sort((a, b) => a - b));
 function baixo(e, minha) {
   const mao = `<div class="linha"><b>Sua mão</b>${minis(e.maos[eu()])}</div>`;
   if (!minha) return `<section class="baixo" aria-label="Suas cartas"><div class="linha"><b>Abertas</b>${minis(e.oferta)}</div>${mao}${jogadores[e.vez]?.online ? '' : bt(`Pular a vez de ${nome(e.vez)}`, 'pular', 'leve')}</section>`;
@@ -262,9 +265,9 @@ function abrirTerra(i) {
   const ato = (a, ic, titulo, texto, trava, cls = '') => `<button type="button" class="ato ${cls}" data-a="${a}" ${trava ? 'disabled' : ''}>${icone(ic)}<b>${titulo}</b><small>${trava || texto}</small></button>`;
   const semAcao = e.acoes ? '' : 'Suas ações acabaram.', atos = [];
   if (vez && t.dono === null) {
-    const { usa, falta } = R.pagamento(e.maos[eu()], t.tipo, ver), pago = contar(usa), falt = CARTAS.map((_, v) => falta.filter((x) => x === v).length);
-    atos.push(ato('adquirir', 'cesto', 'Adquirir', `Você paga ${juntar(pago.map((n, v) => n && n1(n, CARTAS[v].nome, CARTAS[v].varios)).filter(Boolean))}.`,
-      semAcao || (t.tipo === R.CAMINHO && e.caminho ? 'Só um Caminho por turno.' : falta.length ? `${falta.length === 1 ? 'Falta' : 'Faltam'} ${juntar(falt.map((n, v) => n && n1(n, CARTAS[v].nome, CARTAS[v].varios)).filter(Boolean))}.` : '')));
+    const { usa, falta } = R.pagamento(e.maos[eu()], t.tipo, ver), nomes = (l) => juntar(l.map((v) => CARTAS[v].nome));
+    atos.push(ato('adquirir', 'cesto', 'Adquirir', `Você paga ${nomes(usa.map(ver))}.`,
+      semAcao || (t.tipo === R.CAMINHO && e.caminho ? 'Só um Caminho por turno.' : falta.length ? `${falta.length === 1 ? 'Falta' : 'Faltam'} ${nomes(falta)}.` : '')));
   }
   if (vez && minha) {
     const pr = R.produzidas(t), verdes = t.sem.filter((s) => s === R.PLANTADA).length, k = t.sem.indexOf(R.VAZIO), estoura = t.agua + 1 >= R.CHEIA;
@@ -276,7 +279,7 @@ function abrirTerra(i) {
   const avisos = sem && t.prot === undefined ? [t.sol === R.SECA - 1 && 'Mais um sol traz a seca.', t.agua === R.CHEIA - 1 && 'Mais uma água traz o desastre.'].filter(Boolean) : [];
   janela.dataset.t = i;
   abrir(`<h2 id="tit-janela">${T.nome} em ${REGIOES[t.reg]}</h2><div class="cartaz">${terreno(t.tipo, t.sem)}${marcas(t)}</div>
-    <p>${t.dono === null ? `Sem dono. Custa ${falarCusto(t.tipo)}.` : `${minha ? 'É seu.' : `É de <b>${nome(t.dono)}</b>.`} ${descrever(t) ? `${maiuscula(descrever(t))}.` : 'Nada plantado.'}`}${avisos.length ? ` <b class="ruim">${avisos.join(' ')}</b>` : ''}</p>
+    <p>${t.dono === null ? `Sem dono. Custa:` : `${minha ? 'É seu.' : `É de <b>${nome(t.dono)}</b>.`} ${descrever(t) ? `${maiuscula(descrever(t))}.` : 'Nada plantado.'}`}${avisos.length ? ` <b class="ruim">${avisos.join(' ')}</b>` : ''}</p>${t.dono === null ? `<div class="custo">${soltas(T.custo.flatMap((n, v) => Array(n).fill(v)))}</div>` : ''}
     ${atos.length ? `<div class="feitos">${atos.join('')}</div>` : minhaVez() && e.passo === 'comprar' && (minha || t.dono === null) ? '<p class="nota">Compre suas cartas antes de agir.</p>' : ''}${bt('Voltar', 'fecha', 'leve')}`, {
     adquirir: () => agir((x) => R.adquirir(x, eu(), i, ver)), plantar: () => agir((x) => R.plantar(x, eu(), i)), regar: () => agir((x) => R.regar(x, eu(), i)), colher: () => agir((x) => R.colher(x, eu(), i)), orar: () => agir((x) => R.orar(x, eu(), i)),
   }, true);
@@ -351,7 +354,7 @@ const ACOES = {
     catch (e) { if (e.name !== 'AbortError') avisar(`Envie este código: ${sala.codigo}`); }
   },
   copiar: async () => { try { await navigator.clipboard.writeText(textoDoResumo(estado)); avisar('Resumo copiado'); } catch { avisar('Este navegador não deixou copiar.'); } },
-  regras: () => abrirRegras(), desistir: () => sairDaSala(true), sair: () => sairDaSala(false), menu: () => abrirMenu(),
+  regras: () => abrirRegras(), desistir: () => sairDaSala(true), sair: () => sairDaSala(false), menu: () => abrirMenu(), ajuda: () => abrirAjuda(),
   terra: (b) => abrirTerra(Number(b.dataset.i)), pessoa: (b) => abrirPessoa(Number(b.dataset.i)),
   marcar: (b) => {
     const r = b.dataset.i;
@@ -395,15 +398,44 @@ function abrirFe() {
     <h3>Ou uma destas cartas</h3><div class="oferta" style="grid-template-columns:repeat(5,minmax(0,1fr))">${e.oferta.map((r) => cartinha(ver(r), `type="button" data-a="aberta" data-i="${r}"`, 'button')).join('')}${R.temFechada(e) ? `<button type="button" class="carta fechada" data-a="monte">${icone('mao')}<span>Baralho</span></button>` : ''}</div>${bt('Voltar', 'fecha', 'leve')}`,
   { acao: () => troca('acao'), aberta: (b) => troca(b.dataset.i), monte: () => troca('monte') });
 }
-function abrirPessoa(q) {
-  const e = estado, p = R.progresso(e, q), terras = R.terrasDe(e, q), via = (k, agora, corpo) => `<div class="via"><b><span>${CAMINHOS[k]}</span><span class="${p.feitos[k] ? 'ok' : ''}">${p.feitos[k] ? 'completo' : agora}</span></b>${corpo}</div>`;
+/** Os quatro caminhos da vitória, com o quanto falta para este jogador. */
+function tabelaVias(q) {
+  const e = estado, p = R.progresso(e, q), via = (k, agora, corpo) => `<div class="via"><b><span>${CAMINHOS[k]}</span><span class="${p.feitos[k] ? 'ok' : ''}">${p.feitos[k] ? 'completo' : agora}</span></b>${corpo}</div>`;
   const pistas = (l) => `<div class="pistas">${l.map(([t, n, on]) => `<span class="${on ? 'tem1' : ''}">${t}${n === null ? '' : ` ${n}`}</span>`).join('')}</div>`;
-  abrir(`<h2 id="tit-janela">${q === eu() ? 'Seu caminho' : `O caminho de ${nome(q)}`}</h2><p>${n1(terras.length, 'terreno', 'terrenos')}, ${n1(e.maos[q].length, 'carta', 'cartas')} na mão, ${n1(e.fe[q], 'ficha', 'fichas')} de fé. Vence quem completar um destes, com terrenos já colhidos:</p>
-    ${via(0, `${p.tipos.filter(Boolean).length} de 4`, pistas(TERRENOS.map((t, k) => [t.nome, null, p.tipos[k]])))}
+  return `${via(0, `${p.tipos.filter(Boolean).length} de 4`, pistas(TERRENOS.map((t, k) => [t.nome, null, p.tipos[k]])))}
     ${via(1, `${Math.max(...p.tipos.slice(1))} de 3`, pistas(TERRENOS.slice(1).map((t, k) => [t.nome, p.tipos[k + 1], p.tipos[k + 1] >= 3])))}
     ${via(2, `${Math.max(...p.regioes)} de 4`, pistas(REGIOES.map((r, k) => [r, p.regioes[k], p.regioes[k] >= 4])))}
-    ${via(3, `${p.pontos} de ${e.meta}`, '')}${bt('Voltar', 'fecha', 'leve')}`);
+    ${via(3, `${p.pontos} de ${e.meta}`, '')}`;
 }
+function abrirPessoa(q) {
+  const e = estado, terras = R.terrasDe(e, q);
+  abrir(`<h2 id="tit-janela">${q === eu() ? 'Seu caminho' : `O caminho de ${nome(q)}`}</h2><p>${n1(terras.length, 'terreno', 'terrenos')}, ${n1(e.maos[q].length, 'carta', 'cartas')} na mão, ${n1(e.fe[q], 'ficha', 'fichas')} de fé. Vence quem completar um destes, com terrenos já colhidos:</p>${tabelaVias(q)}${bt('Voltar', 'fecha', 'leve')}`);
+}
+/** A ajuda do turno: em que passo a pessoa está, o que cada ação faz, o que dá para fazer agora e como vencer. */
+function abrirAjuda() {
+  if (!jogando()) return abrirRegras();
+  const e = estado, q = eu(), vez = minhaVez(), agir = vez && e.passo === 'agir', meus = R.terrasDe(e, q).map((i) => e.terras[i]), livres = e.terras.filter((t) => t.dono === null);
+  const passo = (n, titulo, texto, on) => `<li class="${on ? 'on' : ''}"><i>${n}</i><div><b>${titulo}</b>${on ? '<em>agora</em>' : ''}<p>${texto}</p></div></li>`;
+  const pagaveis = livres.filter((t) => !(t.tipo === R.CAMINHO && e.caminho) && !R.pagamento(e.maos[q], t.tipo, ver).falta.length).length;
+  const plantaveis = R.terrasDe(e, q).filter((i) => e.terras[i].sem.includes(R.VAZIO) && !e.plantou.includes(i)).length, plantados = meus.filter(R.sementes).length, prontos = meus.filter(R.produzidas).length;
+  const onde = (n) => `Dá para fazer em ${n1(n, 'terreno', 'terrenos')}.`;
+  const acao = (ic, titulo, texto, n, porque) => `<li>${icone(ic)}<div><b>${titulo}</b><p>${texto}</p>${agir ? (n && e.acoes ? `<p class="da">${onde(n)}</p>` : `<p class="nota">${e.acoes ? porque : 'Suas ações acabaram.'}</p>`) : ''}</div></li>`;
+  const semTerra = 'Você ainda não tem terreno.';
+  abrir(`<h2 id="tit-janela">${vez ? 'Sua vez: o que fazer' : 'O que fazer no seu turno'}</h2>
+    ${vez ? '' : `<p>Agora é a vez de ${nome(e.vez)}. Quando chegar a sua:</p>`}
+    <ol class="passos">${passo(1, 'Compre duas cartas', 'Duas abertas diferentes, ou uma aberta e a de cima do baralho.', vez && e.passo === 'comprar')}
+      ${passo(2, 'Faça suas ações', agir ? (e.acoes ? `Você ainda tem ${n1(e.acoes, 'ação', 'ações')}. Toque em um terreno para usar.` : 'Você já usou todas.') : `Você ${vez ? 'tem' : 'terá'} ${n1(1 + meus.length, 'ação', 'ações')}. É uma por turno, mais uma por terreno que já era seu no começo dele.`, agir && e.acoes > 0)}
+      ${passo(3, 'Encerre o turno', 'Mande uma carta aberta para o fundo do baralho. Depois, os dados trazem o sol e a chuva.', agir && !e.acoes)}</ol>
+    <h3>As ações</h3><p>Cada uma gasta uma ação, em qualquer ordem.</p>
+    <ul class="opcoes">${acao('carta-0', 'Adquirir', 'Pague o custo de um terreno sem dono. Só um Caminho por turno.', pagaveis, livres.length ? 'Faltam cartas para os terrenos livres.' : 'Todos os terrenos já têm dono.')}
+      ${acao('orar-0', 'Plantar', 'Uma semente em um terreno seu com espaço. Só uma por terreno em cada turno.', plantaveis, meus.length ? 'Seus terrenos estão cheios ou já receberam semente neste turno.' : semTerra)}
+      ${acao('agua', 'Regar', 'Uma água em um terreno seu com sementes. A quarta água destrói tudo.', plantados, meus.length ? 'Você não tem nada plantado.' : semTerra)}
+      ${acao('cesto', 'Colher', 'Recolha as sementes que já produziram. Para produzir, o terreno precisa de um sol e uma água.', prontos, meus.length ? 'Nada produziu ainda.' : semTerra)}
+      ${acao('fe', 'Orar', 'Revele uma carta por um terreno seu: Milagre, Proteção ou Espere.', e.orac.concat(e.odesc).some(Boolean) ? meus.length : 0, meus.length ? 'As cartas de oração estão todas em uso.' : semTerra)}</ul>
+    <h3>Como vencer</h3><p>Complete um destes caminhos. Só contam terrenos que você já colheu:</p>${tabelaVias(q)}
+    <p class="nota">${FIM_CURTO}</p>${bt('Voltar ao jogo', 'fecha')}${bt('Ver todas as regras', 'regras', 'leve')}`, { regras: abrirRegras });
+}
+const FIM_CURTO = 'Quando alguém completa um caminho, a rodada vai até o último jogador. Se mais de um completar, vence quem tiver mais pontos.';
 function abrirMenu() {
   const mando = anfitriao() === eu();
   abrir(`<h2 id="tit-janela">Sala ${sala.codigo}</h2><p>Se alguém cair, é só abrir o link de novo pelo mesmo celular.</p>${bt('Continuar jogando', 'fecha')}${bt('Como jogar', 'regras', 'leve')}${mando ? bt('Encerrar a partida', 'encerrar', 'texto') : ''}${bt('Sair para o início', 'sair', 'texto')}`,

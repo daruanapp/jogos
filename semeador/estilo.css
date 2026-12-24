@@ -64,6 +64,8 @@ input:focus{border-color:var(--verde);outline:2px solid var(--verde)}
 .faixa h1{font-size:23px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}
 .rod{color:var(--fosco);font-size:16px;flex:none}
 .mais{width:40px;height:44px;margin-inline-end:-8px;display:grid;place-items:center;flex:none}
+.ajuda{margin-inline-end:-6px}
+.ajuda span{width:29px;height:29px;border-radius:50%;background:var(--verde);color:var(--claro);display:grid;place-items:center;font:400 20px/1 var(--titulo);padding-top:1px}
 .mais svg{width:24px;height:24px;fill:var(--tinta)}
 .pessoas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;list-style:none;padding:0}
 .pessoas button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:0 7px;width:100%;min-height:52px;padding:5px 10px;border-radius:10px;background:var(--claro);text-align:start;box-shadow:inset 0 0 0 2px transparent}
@@ -101,14 +103,32 @@ input:focus{border-color:var(--verde);outline:2px solid var(--verde)}
 .pode{box-shadow:0 0 0 2px var(--verde)}
 .mudou{animation:pisca 1.100s ease-out}
 
+/* ajuda do turno */
+.jan .passos,.jan .opcoes{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.passos li,.opcoes li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:10px;align-items:start;padding:8px 10px;border-radius:10px}
+.passos i{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;box-shadow:inset 0 0 0 2px var(--folha)}
+.passos .on{background:var(--claro)}
+.passos .on i{background:var(--verde);color:var(--claro);box-shadow:none}
+.passos em{font-style:normal;font-weight:700;color:var(--verde);margin-inline-start:8px}
+.passos b,.opcoes b{font-size:18px}
+.passos p,.opcoes p{margin:0;line-height:1.3;font-size:16px}
+.opcoes li{border-top:2px solid var(--folha);border-radius:0;padding-inline:0}
+.opcoes .ic{width:28px;height:28px}
+.opcoes .da{font-weight:700;color:var(--verde)}
+
 /* o que é meu, sempre à mão */
 .baixo{position:sticky;bottom:0;z-index:3;background:var(--claro);border-top:2px solid var(--folha);padding:9px 10px calc(10px + env(safe-area-inset-bottom));display:grid;gap:8px}
 .dica{line-height:1.25;text-align:center;text-wrap:balance}
 .linha{display:flex;align-items:center;gap:8px}
 .linha>b{flex:none;font-size:15px;color:var(--fosco);width:44px;line-height:1.1}
-.mao{display:flex;flex-wrap:wrap;gap:5px}
-.mini{display:flex;align-items:center;gap:3px;background:var(--chao);border-radius:8px;padding:3px 7px 3px 4px;font-weight:700;min-height:34px}
-.mini .ic{width:27px;height:27px}
+.mao{flex:1;min-width:0;display:grid;gap:5px}
+/* uma carta ao lado da outra; quando são muitas, elas se sobrepõem como na mão */
+.mao ul,.jan .mao ul{display:flex;gap:0;list-style:none;margin:0;padding:0}
+.mini{flex:0 1 43px;min-width:0}
+.mini:last-child{flex-shrink:0}
+.mini span{width:39px;height:50px;display:grid;place-items:center;background:var(--chao);border-radius:7px;box-shadow:inset 0 0 0 2px var(--folha),-2px 0 3px rgba(31,61,28,.16)}
+.mini .ic{width:31px;height:31px}
+.custo .mao{margin-bottom:10px}
 .oferta{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .carta{border-radius:9px;background:var(--chao);display:grid;justify-items:center;align-content:start;gap:4px;min-height:88px;padding:7px 2px 5px;box-shadow:inset 0 0 0 2px var(--folha);text-align:center;width:100%}
 .carta .ic{width:38px;height:38px}
@@ -145,6 +165,7 @@ dialog::backdrop{background:#14290fcc}
 .tab .custo{display:flex;gap:2px}.tab .ic{width:24px;height:24px}
 .via{display:grid;gap:4px;border-top:2px solid var(--folha);padding-top:9px}
 .via>b{display:flex;justify-content:space-between;gap:10px;font-size:18px}
+.via>b span+span{flex:none}
 .via .ok{color:var(--verde)}
 .pistas{display:flex;flex-wrap:wrap;gap:5px}
 .pistas span{background:var(--claro);border-radius:8px;padding:2px 9px;color:var(--fosco)}
