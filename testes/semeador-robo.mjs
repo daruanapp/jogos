@@ -22,7 +22,7 @@ export function decidir(e, q, ver, estilo = 0) {
   }
   if (e.acoes > 0) {
     const vence = (i) => { const f = R.progresso(e, q).feitos.some(Boolean); if (f) return false; const c = JSON.parse(JSON.stringify(e)); c.terras[i].colhido = true; return R.caminhos(c, q).length > 0; };
-    const prontas = minhas.filter((i) => R.produzidas(T(i))), risco = (t) => t.prot === undefined && (t.sol >= 2 || t.agua >= 3);
+    const prontas = minhas.filter((i) => R.produzidas(T(i))), risco = (t) => t.prot === undefined && (t.sol >= e.seca - 1 || t.agua >= 3);
     const alvo = prontas.filter((i) => vence(i))[0] ?? prontas.sort((a, b) => R.produzidas(T(b)) - R.produzidas(T(a))).find((i) => { const t = T(i), cheio = t.sem.every((s) => s === 2), nova = !t.colhido && estilo !== 1 && foco !== 3; return cheio || nova || risco(t) || R.produzidas(t) >= 7 || e.ultima; });
     if (alvo !== undefined) return ['colher', alvo];
     // completa a produção regando quem já tem sol
@@ -48,11 +48,11 @@ export function aplicar(e, q, [a, ...x], ver, mais) {
   return R[a](e, q, x[0]);
 }
 /** Joga uma partida inteira. cada: chamado depois de cada jogada, para conferências. */
-export function partida(n, { mao, meta, estilos = [], cada, primeiro = 0 } = {}) {
+export function partida(n, { mao, meta, dados, seca, bonus, estilos = [], cada, primeiro = 0 } = {}) {
   const ordem = Array.from({ length: n }, (_, i) => i), val = new Map(), leitura = new Map();
   const guardar = (r) => { for (const [p, l] of Object.entries(r.esconder || {})) Object.entries(l).forEach(([i, v]) => { if (val.has(`${p}/${i}`)) throw Error('segredo reescrito'); val.set(`${p}/${i}`, v); });
     for (const [k, quem] of Object.entries(r.revelar || {})) { if (leitura.has(k)) throw Error(`revelado de novo ${k}`); leitura.set(k, quem); } return r.estado; };
-  let e = guardar(R.preparar({ partida: 1, ordem, primeiro, mao, meta })), jogadas = 0;
+  let e = guardar(R.preparar({ partida: 1, ordem, primeiro, mao, meta, dados, seca, bonus })), jogadas = 0;
   while (e.fase === 'jogo') {
     const q = e.vez, ver = (r) => { const l = leitura.get(r); if (l !== 'todos' && l !== q) throw Error(`${q} leu ${r}, que é de ${l}`); return val.get(r); };
     const d = decidir(e, q, ver, estilos[q] ?? 0); e = guardar(aplicar(e, q, d, ver)); jogadas++; cada?.(e, d, val);

@@ -73,7 +73,7 @@ input:focus{border-color:var(--verde);outline:2px solid var(--verde)}
 .faixa{display:flex;align-items:center;gap:4px;min-height:50px;position:sticky;top:0;z-index:3;background:var(--chao);margin:0 -10px;padding:4px 10px}
 .tit{flex:1;display:grid}
 .faixa h1{font-size:23px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}
-.rod{color:var(--fosco);font-size:15px;line-height:1}
+.rod{color:var(--fosco);font-size:15px;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mais{width:40px;height:44px;margin-inline-end:-8px;display:grid;place-items:center;flex:none}
 
 .ajuda span{width:29px;height:29px;border-radius:50%;background:var(--verde);color:var(--claro);display:grid;place-items:center;font:400 20px/1 var(--titulo);padding-top:1px}
@@ -183,13 +183,19 @@ dialog::backdrop{background:#14290fcc}
 .pistas .tem1{background:var(--verde);color:var(--claro);font-weight:700}
 
 /* dados, colheita e oração */
-#evento{background:var(--claro);width:min(92vw,420px)}
+#evento{position:fixed;background:var(--claro);width:min(92vw,420px)}
 .ev{padding:20px 18px 18px;display:grid;gap:14px;text-align:center}
 .ev h2{font-size:27px}
-.dados{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.dados div{display:grid;justify-items:center;gap:7px;border-radius:12px;padding:12px 6px;background:var(--chao);line-height:1.2}
-.dados .dado{width:62px;height:62px;animation:rola .7s cubic-bezier(.2,.7,.3,1.200) backwards}
-.dados b{display:flex;align-items:center;gap:6px}
+/* os pares de dados do tempo: rolam um de cada vez, com o que cada um fez ao lado */
+.rolos{list-style:none;margin:0;padding:0;display:grid;gap:8px;text-align:start}
+.rolos li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;background:var(--chao);border-radius:12px;padding:9px 12px;animation:surge .3s calc(var(--k)*1.300s) backwards}
+.rolos .par2{display:flex;gap:6px;align-self:start}
+.rolos .dado{width:42px;height:42px;animation:rola .6s calc(var(--k)*1.300s) cubic-bezier(.2,.7,.3,1.200) backwards}
+.rolos p{line-height:1.25;font-size:16px}
+.rolos .fez{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;animation:surge .3s calc(var(--k)*1.300s + .55s) backwards}
+.rolos .fez .bola{width:12px;height:12px}
+.rolos.parado *,.rolos.parado{animation:none}
+.link{text-decoration:underline;text-underline-offset:3px;font-weight:700;color:var(--verde);min-height:0;padding:6px 2px;margin:-6px 0}
 .lista{list-style:none;padding:0;display:grid;gap:6px;text-align:start;animation:surge .3s .75s backwards}
 .lista li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 9px;align-items:center;background:var(--chao);border-radius:9px;padding:6px 10px;line-height:1.25;font-size:16px}
 .lista .bola{width:13px;height:13px}.lista b{text-align:end}.lista small{grid-column:2/-1;font-size:15px}

@@ -1,4 +1,6 @@
-// Regras de O Semeador, conforme o manual de 24/12/2026. Só funções puras: recebem o estado e devolvem { estado, esconder, revelar }.
+// Regras de O Semeador, conforme o manual de 24/12/2026, com o que mudou depois das simulações do mesmo dia:
+// o clima vem no fim da rodada, com vários pares de dados; a seca é com quatro sóis; e o primeiro a completar um caminho ganha um ponto.
+// Só funções puras: recebem o estado e devolvem { estado, esconder, revelar }.
 // As cartas do baralho principal são referências "pilha/indice", escondidas no banco: cada um só lê as suas e as abertas.
 // Os baralhos de frutos e de oração guardam só quantas cartas restam de cada tipo, e o sorteio acontece na hora da compra.
 export const REGIOES = ['Jerusalém', 'Jericó', 'Belém', 'Betânia'];
@@ -23,8 +25,9 @@ export const ORACOES = [
   { nome: 'Proteção', qtd: 2, faz: 'Até o seu próximo turno, seca e excesso de água não destroem este terreno.' },
   { nome: 'Espere', qtd: 1, faz: 'Você recebe uma ficha de fé. Três fichas valem uma ação ou uma carta.' },
 ];
-export const MIN = 2, MAX = 6, OFERTA = 4, SECA = 3, CHEIA = 4, FE = 3;
-export const MAO = 5, MAOS = [3, 4, 5, 6, 7], META = 20;
+export const MIN = 2, MAX = 5, OFERTA = 4, CHEIA = 4, FE = 3;
+// O que dá para mudar na sala, com o valor sugerido e os limites.
+export const MAO = 3, MAOS = [3, 4, 5, 6, 7], META = 20, METAS = [5, 40], DADOS = 5, DADOS_LIM = [1, 8], SECA = 4, SECAS = [3, 4, 5], BONUS = 1, BONUS_OP = [0, 1, 2, 3];
 export const [VAZIO, PLANTADA, PRODUZIDA] = [0, 1, 2];
 
 export class JogadaInvalida extends Error {}
@@ -78,15 +81,15 @@ export function pagamento(mao, tipo, ver) {
 }
 
 // ---------- preparo ----------
-export function preparar({ partida, ordem, primeiro, mao = MAO, meta = META, agora = 0 }) {
+export function preparar({ partida, ordem, primeiro, mao = MAO, meta = META, dados = DADOS, seca = SECA, bonus = BONUS, agora = 0 }) {
   const n = ordem.length, i = Math.max(0, ordem.indexOf(primeiro)), por = (v) => Object.fromEntries(ordem.map((q) => [q, v()]));
-  exigir(n >= MIN && n <= MAX, 'O Semeador é para 2 a 6 jogadores.');
+  exigir(n >= MIN && n <= MAX, 'O Semeador é para 2 a 5 jogadores.');
   const resto = embaralhar([0, 0, 1, 1, 2, 2, 3, 3]);
   const terras = REGIOES.flatMap((_, reg) => [0, 1, 2, 3, ...resto.splice(0, 2)].sort().map((tipo) => ({ tipo, reg, dono: null, sem: [0, 0, 0], sol: 0, agua: 0 })));
   const pilha = `m${partida}-0`, valores = embaralhar(CARTAS.flatMap((c, v) => Array(c.qtd).fill(v)));
   const roda = [...ordem.slice(i), ...ordem.slice(0, i)];
   const e = {
-    fase: 'jogo', p: partida, n: 0, meta, mao, ordem: roda, vez: roda[0], rodada: 1, inicio: agora, terras, k: 0,
+    fase: 'jogo', p: partida, n: 0, meta, mao, dados, seca, bonus, ordem: roda, vez: roda[0], rodada: 1, inicio: agora, terras, k: 0,
     monte: valores.map((_, j) => `${pilha}/${j}`), desc: [], vistas: [], oferta: [], maos: por(() => []),
     pontos: por(() => 0), fe: por(() => 0), frutos: [...FRUTOS], fdesc: [0, 0, 0], orac: ORACOES.map((o) => o.qtd), odesc: [0, 0, 0],
     conta: por(() => ({ colheitas: 0, frutos: 0, secas: 0, cheias: 0, perdidas: 0, oracoes: 0 })), ult: { t: 'comeco' },
@@ -122,7 +125,7 @@ function comecarTurno(e) {
 // ---------- clima ----------
 /** Resolve um terreno depois de mudar sementes ou clima: primeiro o desastre, depois a produção. */
 function resolver(e, i) {
-  const t = e.terras[i], seca = t.sol >= SECA, cheia = t.agua >= CHEIA, maduras = t.sol && t.agua ? t.sem.filter((s) => s === PLANTADA).length : 0;
+  const t = e.terras[i], seca = t.sol >= e.seca, cheia = t.agua >= CHEIA, maduras = t.sol && t.agua ? t.sem.filter((s) => s === PLANTADA).length : 0;
   const produzir = () => { t.sem = t.sem.map((s) => (s ? PRODUZIDA : 0)); };
   if (seca || cheia) {
     // Protegido: as sementes maduras produzem, e só depois o clima é zerado.
@@ -227,7 +230,20 @@ export function trocarFe(e0, q, por) {
   return fechar(e, { t: 'fe', q, por: por === 'acao' ? 'acao' : 'carta' }, x);
 }
 
-/** Fim do turno: uma carta aberta vai para o fundo, a oferta é reposta, os dados são lançados e a vez passa. */
+/** Um par de dados: põe os marcadores e resolve na hora, antes de o próximo par rolar. */
+function rolar(e, [sol, chuva]) {
+  const atinge = (d, t) => d === 6 || d - 1 === t.reg, fx = [];
+  e.terras.forEach((t, i) => {
+    if (t.dono === null || !sementes(t)) return;
+    const s = atinge(sol, t), a = atinge(chuva, t);
+    if (!s && !a) return;
+    if (s) t.sol++; if (a) t.agua++;
+    fx.push({ i, s: +s, a: +a });
+  });
+  for (const f of fx) { const r = resolver(e, f.i); if (r) f.r = r; }
+  return { sol, chuva, fx };
+}
+/** Fim do turno: uma carta aberta vai para o fundo, a oferta é reposta e a vez passa. Depois do último da rodada, rolam os dados do tempo. */
 export function encerrar(e0, q, fundo, { agora = 0, dados, pulou } = {}) {
   const e = copia(e0), x = { esconder: {}, revelar: {} };
   exigir(e.fase === 'jogo' && e.vez === q, 'Ainda não é a sua vez.');
@@ -239,21 +255,19 @@ export function encerrar(e0, q, fundo, { agora = 0, dados, pulou } = {}) {
     if (!e.vistas.includes(fundo)) e.vistas.push(fundo);
   }
   repor(e, x);
-  const [sol, chuva] = dados || [acaso(6) + 1, acaso(6) + 1], atinge = (d, t) => d === 6 || d - 1 === t.reg, fx = [];
-  e.terras.forEach((t, i) => {
-    if (t.dono === null || !sementes(t)) return;
-    const s = atinge(sol, t), a = atinge(chuva, t);
-    if (!s && !a) return;
-    if (s) t.sol++; if (a) t.agua++;
-    fx.push({ i, s: +s, a: +a });
-  });
-  for (const f of fx) { const r = resolver(e, f.i); if (r) f.r = r; }
-  const ult = { t: 'clima', q, sol, chuva, fx }; if (pulou) ult.pulou = true;
-  if (caminhos(e, q).length) e.ultima = true;
+  const ult = { t: 'passou', q }; if (pulou) ult.pulou = true;
+  if (!e.ultima && caminhos(e, q).length) { e.ultima = true; e.pontos[q] += e.bonus; if (e.bonus) ult.bonus = e.bonus; e.abriu = q; }
   const j = e.ordem.indexOf(q), acabou = j === e.ordem.length - 1;
   if (acabou && e.ultima) {
     const cand = e.ordem.filter((o) => caminhos(e, o).length), max = Math.max(...cand.map((o) => e.pontos[o]));
     e.fase = 'fim'; e.fim = { q: cand.filter((o) => e.pontos[o] === max), cand, dur: Math.max(0, agora - e.inicio) };
-  } else { if (acabou) e.rodada++; e.vez = e.ordem[(j + 1) % e.ordem.length]; comecarTurno(e); }
+    return fechar(e, ult, x);
+  }
+  if (acabou) {
+    ult.t = 'clima'; ult.rodada = e.rodada;
+    ult.rolos = Array.from({ length: e.dados }, (_, k) => rolar(e, dados?.[k] || [acaso(6) + 1, acaso(6) + 1]));
+    e.rodada++;
+  }
+  e.vez = e.ordem[(j + 1) % e.ordem.length]; comecarTurno(e);
   return fechar(e, ult, x);
 }

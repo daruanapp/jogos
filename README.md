@@ -11,7 +11,7 @@ Jogos de mesa com histórias da Bíblia, para jogar com os celulares do grupo.
 | Chibolete | 3 a 12 | um para todos ou um para cada |
 | JOIO | 5 a 15, mais o narrador | só o do narrador ou um para cada |
 | Tudo Tem Seu Tempo | 2 a 8 | um para todos ou um para cada |
-| O Semeador | 2 a 6 | um para cada |
+| O Semeador | 2 a 5 | um para cada |
 
 ## Pastas
 
