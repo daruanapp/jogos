@@ -44,3 +44,6 @@ body[data-fase=noite]{background:#000a04}body[data-fase=vez]{background:var(--es
 #sala .folha{text-align:left}#sala .b{width:100%}#sala .s-sem .b{width:auto;flex:none}
 
 .p-topo botao-conversa{margin-inline:auto 8px;color:var(--creme)}
+
+/* narrador: a última mudança ainda não chegou aos celulares */
+body[data-atraso]::before{content:"Sem conexão: os celulares ainda não receberam a última mudança. Tentando de novo…";display:block;position:sticky;top:0;z-index:30;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:#8E1F1F;color:#FFF6E5;font-weight:700;text-align:center;line-height:1.3}

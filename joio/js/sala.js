@@ -83,6 +83,7 @@ async function entrada() {
   } catch (x) { telaEntrada({ convite: { codigo: c }, aviso: mensagem(x) }); }
 }
 function sairParaInicio() {
+  delete document.body.dataset.atraso;
   modo = null; raiz.innerHTML = ''; history.replaceState(null, '', location.pathname); APP.sessaoComum(); APP.desenhar();
 }
 function abrirSala(nova) {
@@ -152,9 +153,11 @@ async function sincronizar() {
   const o = publica(), t = JSON.stringify(o), temPend = Object.keys(pend.esconder).length;
   if (t === ultimo && !temPend) return;
   publicando = true; const levar = pend; pend = { esconder: {}, revelar: {} };
-  try { await sala.publicar(o, levar); ultimo = t; falha = ''; }
-  catch (x) { pend = { esconder: { ...levar.esconder, ...pend.esconder }, revelar: { ...levar.revelar, ...pend.revelar } }; if (!falha) { falha = mensagem(x); APP.aviso('A sala está sem conexão. Vou continuar tentando.'); } await new Promise((r) => setTimeout(r, 900)); }
-  publicando = false; sincronizar();
+  // se demorar, uma faixa no Grimório mostra que os celulares ainda não receberam a mudança
+  const demora = setTimeout(() => { document.body.dataset.atraso = 1; }, 3000);
+  try { await sala.publicar(o, levar); ultimo = t; falha = ''; delete document.body.dataset.atraso; }
+  catch (x) { document.body.dataset.atraso = 1; pend = { esconder: { ...levar.esconder, ...pend.esconder }, revelar: { ...levar.revelar, ...pend.revelar } }; if (!falha) { falha = mensagem(x); APP.aviso('A sala está sem conexão. Vou continuar tentando.'); } await new Promise((r) => setTimeout(r, 900)); }
+  clearTimeout(demora); publicando = false; sincronizar();
 }
 
 async function novidadeNarrador(n) {
@@ -421,11 +424,14 @@ const meu = () => { const x = E?.js?.find((j) => j[2] === sala.lugar); return x 
 const nj = (id) => { const x = jog(id); return e(x.nome); };
 const seguindo = { ler: () => { try { return JSON.parse(guarda.ler(`segue.${sala.codigo}`)); } catch { return null; } }, por: (v) => guarda.por(`segue.${sala.codigo}`, JSON.stringify(v)) };
 
+let vezDaNovidade = 0;
 async function novidadeJogador(n) {
   if (!sala) return;
-  const s = sala, novo = n.estado, end = novo?.msg?.[s.lugar], car = novo?.car?.[s.lugar];
-  const [c, m] = await Promise.all([car ? lerMsg(car) : null, end ? lerMsg(end) : null]);
-  if (sala !== s) return;
+  const s = sala, novo = n.estado, end = novo?.msg?.[s.lugar], car = novo?.car?.[s.lugar], vez = ++vezDaNovidade;
+  let c, m;
+  try { [c, m] = await Promise.all([car ? lerMsg(car) : null, end ? lerMsg(end) : null]); }
+  catch { if (sala === s && vez === vezDaNovidade) setTimeout(() => { if (sala === s && vez === vezDaNovidade) novidadeJogador(n); }, 1000); return; }
+  if (sala !== s || vez !== vezDaNovidade) return; // enquanto lia, chegou algo mais novo: a noite não volta depois do dia
   if (!E || !novo || novo.p !== E.p) P = { sel: [], tent: 0, enviada: null, voto: '', aviso: false, visto: '', guia: false, toque: null };
   if ((end?.[0] || '') !== (msg?.id || '')) { P.sel = []; P.tent = 0; P.enviada = null; P.visto = ''; }
   if (novo?.vot?.n !== E?.vot?.n) { P.voto = ''; P.aviso = false; }
@@ -448,7 +454,7 @@ const TELAS = {
   },
   setup: () => `${cab('Conheça seu personagem', '')}<p>Segure para ver quem você é. Não mostre a ninguém.</p>${rolo()}${botaoCarta()}<p class="p-nota">O narrador está preparando a partida.</p>${bt('Conhecer os personagens', 'guia', 'claro')}`,
   night: () => {
-    if (!msg || P.visto === msg.id) return `<div class="p-noite"><h1 tabindex="-1">Noite ${E.rod}</h1><p>Feche os olhos e espere o narrador chamar.</p></div>${meu().vivo ? '' : '<p class="p-nota">Você morreu, mas continua na conversa durante o dia.</p>'}`;
+    if (!msg || P.visto === msg.id) return `<div class="p-noite"><h1 tabindex="-1">Noite ${E.rod}</h1><p>Feche os olhos e espere o narrador chamar.</p>${conectado ? '' : '<p>Sem conexão. Tentando voltar…</p>'}</div>${meu().vivo ? '' : '<p class="p-nota">Você morreu, mas continua na conversa durante o dia.</p>'}`;
     return `<div class="p-vez">${(MSG[msg.t] || MSG.espera)(msg)}</div>`;
   },
   day: () => {

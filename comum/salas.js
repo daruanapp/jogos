@@ -79,7 +79,12 @@ export async function conectar({ config, jogo, lugares = 2 }) {
 
   const raiz = (codigo) => `salas/${jogo}/${codigo}`;
   const ler = async (caminho) => (await comPrazo(D.get(D.ref(db, caminho)), 15000, SEM_REDE)).val();
-  const gravar = (codigo, mudancas) => comPrazo(D.update(D.ref(db, raiz(codigo)), mudancas), 15000, SEM_REDE);
+  let abertas = 0; // gravações sem resposta: enquanto houver uma, o que este celular mostra pode ser só a própria intenção dele
+  const gravar = (codigo, mudancas) => {
+    const p = D.update(D.ref(db, raiz(codigo)), mudancas), fim = () => { abertas--; };
+    abertas++; p.then(fim, fim);
+    return comPrazo(p, 15000, SEM_REDE);
+  };
 
   async function criar(nome) {
     nome = limparNome(nome);
@@ -199,10 +204,34 @@ export async function conectar({ config, jogo, lugares = 2 }) {
     const aoConversar = (fn) => { ouvinteDaConversa = fn; fn(conversa(), []); };
     const calar = async () => { const texto = individuais?.[lugar] ?? null; if (!minhas.length) return; minhas = []; await D.set(meuAviso(), texto); };
 
+    // Um celular bloqueado, ou que trocou de rede, pode ficar com uma conexão morta que ainda parece viva. Uma pergunta curta
+    // ao servidor tira a dúvida: sem resposta, a conexão é refeita e a mesa chega atualizada.
+    let conferindo = false;
+    async function conferirConexao(prazo) {
+      if (!ativa || conferindo || document.visibilityState === 'hidden') return;
+      conferindo = true;
+      try { await comPrazo(D.get(D.ref(db, `${base}/info/criada`)), prazo, SEM_REDE); }
+      catch (e) { if (ativa && !negado(e)) { D.goOffline(db); D.goOnline(db); } }
+      conferindo = false;
+    }
+    const acordou = () => { conferirConexao(2500); }, vigia = setInterval(() => conferirConexao(6000), 15000);
+    document.addEventListener('visibilitychange', acordou); addEventListener('pageshow', acordou);
+    soltar.push(() => { clearInterval(vigia); document.removeEventListener('visibilitychange', acordou); removeEventListener('pageshow', acordou); });
+
+    // Se a rede cai entre a gravação e a resposta, o segredo já está lá, e o banco recusa gravar de novo.
+    // Aqui se descobre o que já chegou, para a próxima tentativa levar só o que falta.
+    const gravados = new Set();
+    async function descobrirGravados(m) {
+      const ks = Object.keys(m).filter((k) => k.startsWith('oculto/') && m[k.replace('oculto/', 'revelado/')] !== undefined).map((k) => k.slice(7));
+      const vs = await Promise.all(ks.map((k) => ler(`${base}/revelado/${k}`)));
+      vs.forEach((v, i) => { if (v !== null) gravados.add(ks[i]); });
+      return vs.some((v) => v !== null);
+    }
+
     // esconder: { pilha: [valores] } ou { pilha: { indice: valor } }. revelar: { 'pilha/indice': 'todos' ou lugar }.
     const segredos = ({ esconder = {}, revelar = {}, individual } = {}) => {
       const m = {};
-      for (const [pilha, itens] of Object.entries(esconder)) for (const [i, v] of Object.entries(itens)) m[`oculto/${pilha}/${i}`] = v;
+      for (const [pilha, itens] of Object.entries(esconder)) for (const [i, v] of Object.entries(itens)) if (!gravados.has(`${pilha}/${i}`)) m[`oculto/${pilha}/${i}`] = v;
       for (const [k, quem] of Object.entries(revelar)) m[`revelado/${k}`] = String(quem);
       if (individual !== undefined) {
         m[`individual/${lugar}`] = junto(String(individual));
@@ -211,9 +240,17 @@ export async function conectar({ config, jogo, lugares = 2 }) {
       return m;
     };
     async function publicar(novo, extras) {
-      const m = { publico: { seq: seq + 1, por: String(lugar), j: JSON.stringify(novo) }, ...segredos(extras) };
-      try { await gravar(codigo, m); }
-      catch (e) { throw negado(e) ? new ErroDeSala('desatualizado', 'A mesa mudou antes da sua jogada. Tente de novo.') : e; }
+      const j = JSON.stringify(novo);
+      for (let t = 0; ; t++) {
+        const m = { publico: { seq: seq + 1, por: String(lugar), j }, ...segredos(extras) };
+        try { return void await gravar(codigo, m); }
+        catch (e) {
+          if (!negado(e)) throw e;
+          const [p, achou] = await Promise.all([ler(`${base}/publico`), descobrirGravados(m)]);
+          if (!abertas && p?.por === String(lugar) && p.j === j) return; // já tinha chegado: só a resposta se perdeu
+          if (!achou || t) throw new ErroDeSala('desatualizado', 'A mesa mudou antes da sua jogada. Tente de novo.');
+        }
+      }
     }
 
     // fn recebe uma cópia do estado e devolve { estado, esconder, revelar }, ou nada para desistir.
@@ -226,7 +263,11 @@ export async function conectar({ config, jogo, lugares = 2 }) {
         await new Promise((ok) => setTimeout(ok, 80 + Math.random() * 160 * (t + 1)));
       }
     }
-    const registrar = (extras) => gravar(codigo, segredos(extras));
+    async function registrar(extras) {
+      const m = segredos(extras);
+      try { await gravar(codigo, m); }
+      catch (e) { if (!negado(e) || !(await descobrirGravados(m))) throw e; await gravar(codigo, segredos(extras)); }
+    }
     const agora = () => Date.now() + diferenca;
 
     // Lê um segredo já revelado para este jogador. Guarda o que já leu.
