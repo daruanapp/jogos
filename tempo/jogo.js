@@ -206,9 +206,9 @@ function mostrarSala() {
 
 const evento = (c, e, nova) => {
   const x = EVENTOS[c], [a, b] = quando(x, e.modo);
-  return `<li class="ev ${nova ? 'nova' : ''} ${ilustracao(c) ? 'com' : ''}" data-id="${c}"><span class="no" title="${SECOES[x.secao]}">${simbolo(x.secao)}</span><div class="txt">${foto(c)}<div><span class="quando">${a}</span><small>${b}</small></div><b>${x.nome}</b></div></li>`;
+  return `<li class="ev ${nova ? 'nova' : ''} ${ilustracao(c) ? 'com' : ''}" data-id="${c}"><span class="no" title="${SECOES[x.secao]}">${simbolo(x.secao)}</span><div class="txt">${foto(c, '', `data-a="amplia" data-i="${c}" aria-label="Ver a ilustração de ${esc(x.nome)}"`)}<div><span class="quando">${a}</span><small>${b}</small></div><b>${x.nome}</b></div></li>`;
 };
-const foto = (c, cls = '') => { const f = ilustracao(c); return f ? `<span class="foto ${cls}">${f}</span>` : ''; };
+const foto = (c, cls = '', botao = '') => { const f = ilustracao(c), t = botao ? 'button type="button"' : 'span'; return f ? `<${t} class="foto ${cls}" ${botao}>${f}</${t.split(' ')[0]}>` : ''; };
 const carta = (c, extra = '', tag = 'span') => `<${tag} class="carta ${ilustracao(c) ? 'com' : ''}" ${extra}>${foto(c)}<b>${EVENTOS[c].nome}</b>${estrelas(EVENTOS[c].estrelas)}</${tag}>`;
 
 function descrever(e) {
@@ -258,7 +258,7 @@ let tRevela;
 function revelar(e) {
   const u = e.ult, x = EVENTOS[u.c], [a, b] = quando(x, e.modo), fim = e.fase === 'fim';
   revela.innerHTML = `<div class="vira"><div><div class="face" aria-hidden="true">${foto(u.c, 'gr')}<b>${x.nome}</b><span class="est">${'★'.repeat(x.estrelas)}</span></div>
-      <div class="face costas">${simbolo(x.secao)}<b>${x.nome}</b><span class="grande">${a}</span><span>${b}<br>Livro ${x.livro} de 66</span></div></div></div>
+      <div class="face costas">${foto(u.c, 'gr') || simbolo(x.secao)}<b>${x.nome}</b><span class="grande">${a}</span><span>${b}<br>Livro ${x.livro} de 66</span></div></div></div>
     <div class="veredito"><h2 id="tit-revela">${soueu(u.q) ? (u.ok ? 'Você acertou!' : 'Você errou') : `${nome(u.q)} ${u.ok ? 'acertou!' : 'errou'}`}</h2>
       ${u.ok ? '' : `<p>O lugar era ${onde(e, u.certo, '<b>', '</b>').replace(/^./, (l) => l.toLowerCase())}.</p>`}
       ${bt(fim ? 'Ver o resultado' : local ? (e.vez === u.q ? 'Continuar' : `Passar para ${nome(e.vez)}`) : e.vez === eu() ? 'Jogar' : 'Continuar', 'fecha')}</div>`;
@@ -328,6 +328,7 @@ const ACOES = {
   },
   regras: () => abrirRegras(), desistir: () => sairDaSala(true), sair: () => sairDaSala(false), sairLocal: () => sairDoLocal(), menu: () => abrirMenu(),
   ver: (b) => { const q = Number(b.dataset.i), m = estado.maos[q]; abrir(`<h2 id="tit-janela">${soueu(q) ? 'Suas cartas' : `Cartas de ${nome(q)}`}</h2>${m.length ? `<div class="mao">${m.map((c) => carta(c)).join('')}</div>` : '<p>Nenhuma carta na mão.</p>'}${bt('Voltar', 'fecha')}`); },
+  amplia: (b) => { const x = EVENTOS[b.dataset.i], [a, r] = quando(x, estado.modo); abrir(`${foto(x.id, 'gr')}<h2 id="tit-janela">${x.nome}</h2><p>${a} · ${r}</p>${bt('Voltar', 'fecha')}`); },
   carta: (b) => { const c = Number(b.dataset.i); sel = sel.carta === c ? { carta: null, vao: null } : { carta: c, vao: sel.vao }; desenhar(); },
   vao: (b) => { sel.vao = Number(b.dataset.i); desenhar(); },
   colocar: () => { const { carta: c, vao } = sel, q = eu(); return jogada((e) => R.colocar(e, q, c, vao)); },
