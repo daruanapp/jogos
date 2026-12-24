@@ -249,7 +249,12 @@ const CENAS = {
 const prontas = new Map();
 /** O desenho da carta de índice id (o número dela menos 1), ou '' se ainda não houver. */
 export function ilustracao(id) {
-  if (!prontas.has(id)) { const s = CENAS[id + 1]; prontas.set(id, s ? `<svg viewBox="0 0 120 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${typeof s === 'function' ? s() : s}</svg>` : ''); }
+  if (!prontas.has(id)) {
+    let s = '';
+    // Logo depois de uma atualização, o navegador pode ter um arquivo novo e outro antigo: a carta fica sem desenho, mas o jogo segue.
+    try { s = `<svg viewBox="0 0 120 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${CENAS[id + 1]()}</svg>`; } catch { /* sem desenho */ }
+    prontas.set(id, s);
+  }
   return prontas.get(id);
 }
 export const feitas = () => Object.keys(CENAS).map(Number);
