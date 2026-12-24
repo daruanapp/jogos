@@ -2,11 +2,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "regras": "node --test regras.test.mjs regras-banco.test.mjs fim-de-rodada.test.mjs babeles.test.mjs",
+    "regras": "node --test regras.test.mjs regras-banco.test.mjs fim-de-rodada.test.mjs babeles.test.mjs tempo.test.mjs",
     "salomao": "node fim-de-rodada.mjs && node salomao.mjs",
     "babeles": "node babeles.mjs 3 sem x 2 && node babeles.mjs 5 conf",
     "chibolete": "node chibolete.mjs",
     "joio": "node joio.mjs && node joio-sem-celular.mjs",
+    "tempo": "node tempo.mjs 3 sala x 3 && node tempo.mjs 8 sala && node tempo.mjs 4 local x 3",
     "menu": "node menu.mjs"
   },
   "devDependencies": { "firebase": "13.5.1", "playwright": "1.63.0", "targaryen": "3.1.0", "ws": "8.23.4" }
