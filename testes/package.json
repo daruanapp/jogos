@@ -2,13 +2,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "regras": "node --test regras.test.mjs regras-banco.test.mjs fim-de-rodada.test.mjs babeles.test.mjs tempo.test.mjs semeador.test.mjs",
+    "regras": "node --test regras.test.mjs regras-banco.test.mjs fim-de-rodada.test.mjs babeles.test.mjs tempo.test.mjs semeador.test.mjs acenos.test.mjs",
     "salomao": "node fim-de-rodada.mjs && node salomao.mjs",
     "babeles": "node babeles.mjs 3 sem x 2 && node babeles.mjs 5 conf",
     "chibolete": "node chibolete.mjs",
     "joio": "node joio.mjs && node joio-sem-celular.mjs",
     "tempo": "node tempo.mjs 3 sala x 3 && node tempo.mjs 8 sala && node tempo.mjs 4 local x 3",
     "semeador": "node semeador.mjs 3 x 2 && node semeador.mjs 5",
+    "acenos": "node acenos.mjs 2 2 && node acenos.mjs 6",
     "simular": "node semeador-simulacao.mjs",
     "conversa": "node conversa.mjs",
     "menu": "node menu.mjs"
