@@ -1,5 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import * as R from '../tempo/regras.js'; import { EVENTOS, LIVROS, SECOES } from '../tempo/eventos.js';
+import { ilustracao, feitas } from '../tempo/ilustracoes.js';
 const id = (t) => { const l = EVENTOS.filter((x) => x.nome.includes(t)); assert.equal(l.length, 1, t); return l[0].id; };
 const base = (mais) => ({ fase: 'jogo', p: 1, n: 0, modo: 'data', caixas: [1], mao: 1, ordem: [0, 1, 2], ativos: [0, 1, 2], vez: 0, rodada: 1, linha: [], monte: [], fora: [], desempate: 0, acertos: [], ult: {}, maos: { 0: [], 1: [], 2: [] }, ...mais });
 const todas = (e) => [...e.linha, ...e.monte, ...e.fora, ...Object.values(e.maos).flat()].sort((a, b) => a - b);
@@ -61,4 +62,8 @@ test('2.000 partidas ao acaso terminam sem perder carta', () => {
     if (e.desempate) desempates++; if (e.fim.q.length > 1) { divididas++; assert.ok(e.monte.length + e.fora.length < e.fim.q.length); } assert.ok(JSON.stringify(e).length < 6000);
   }
   assert.ok(desempates > 50); assert.ok(divididas < 300, `${divididas} divididas`);
+});
+test('todas as cartas têm ilustração, cada uma diferente e sem texto', () => {
+  assert.equal(feitas().length, 240); const l = EVENTOS.map((x) => ilustracao(x.id)); assert.equal(new Set(l).size, 240);
+  l.forEach((s, i) => { assert.match(s, /^<svg viewBox="0 0 120 90"/, EVENTOS[i].nome); assert.doesNotMatch(s, /NaN|undefined|<text|url\(|id="/, EVENTOS[i].nome); });
 });

@@ -17,7 +17,7 @@ Jogos de mesa com histórias da Bíblia, para jogar com os celulares do grupo.
 - `index.html`: menu com a lista de jogos.
 - `comum/`: o que todos os jogos usam. `salas.js` cuida das salas (abrir, entrar, reconectar, segredos de cada jogador), `qrcode.js` desenha o QR code e `firebase-config.js` aponta para o projeto Firebase.
 - `firebase/regras.json`: regras de acesso do Realtime Database. Se mudar, precisa ser colada de novo no console do Firebase.
-- `salomao/`, `babeles/`, `chibolete/`, `joio/`, `tempo/`: um jogo por pasta. Em `tempo/eventos.js` ficam as 240 cartas da linha do tempo.
+- `salomao/`, `babeles/`, `chibolete/`, `joio/`, `tempo/`: um jogo por pasta. Em `tempo/eventos.js` ficam as 240 cartas da linha do tempo. As ilustrações delas estão em `tempo/ilustracoes.js`, montadas com as peças de `tempo/traco.js`.
 - `testes/`: partidas automáticas entre celulares simulados.
 
 ## Criar um jogo novo
