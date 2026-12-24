@@ -21,13 +21,8 @@ $('#arte').innerHTML = definicoes();
 let conexao = null, sala = null, jogadores = [], estado = null, ocupado = false, ultimaTela = '', chaveVista = '';
 let compra = [], aberta = null, fila = Promise.resolve();     // compra: o que marquei para comprar. aberta: o terreno na janela
 const cartas = new Map();                                     // o que este celular já pode ver
-let remontando = false; // a partida acabou, e quem abriu a sala está escolhendo as opções da próxima
-// As opções da partida: o valor sugerido vem das simulações, e quem abre a sala pode mudar.
-const SUGESTAO = { mao: R.MAO, meta: R.META, dados: R.DADOS, seca: R.SECA, bonus: R.BONUS };
-const preparo = { ordem: [], primeiro: null, ...SUGESTAO };
-const passavel = { mao: (v) => R.MAOS.includes(v), meta: (v) => v >= R.METAS[0] && v <= R.METAS[1], dados: (v) => v >= R.DADOS_LIM[0] && v <= R.DADOS_LIM[1], seca: (v) => R.SECAS.includes(v), bonus: (v) => R.BONUS_OP.includes(v) };
-const opcoesDe = (o) => Object.fromEntries(Object.keys(SUGESTAO).map((k) => [k, o[k]]));
-try { const o = JSON.parse(guarda.ler('opcoes2')); for (const k in SUGESTAO) if (passavel[k](o[k])) preparo[k] = o[k]; } catch { /* primeira vez */ }
+let remontando = false; // a partida acabou, e quem abriu a sala está escolhendo quem começa a próxima
+const preparo = { ordem: [], primeiro: null };   // a ordem na mesa e quem começa: o resto é fixo, em regras.js
 
 const salas = () => (conexao ||= conectar({ config: firebaseConfig, jogo: 'semeador', lugares: R.MAX }).catch((e) => { conexao = null; throw e; }));
 let tAviso;
@@ -166,8 +161,6 @@ function desenhar(mudou = []) {
   mostrarMesa(mudou);
 }
 
-const escolha = (titulo, k, lista) => `<div class="opcao"><b>${titulo}</b><div class="chips">${lista.map((v) => chip(v, 'opcao', `${k}:${v}`, preparo[k] === v)).join('')}</div><p class="nota">Sugestão: ${SUGESTAO[k]}.</p></div>`;
-const ajuste = (titulo, k, menos, mais, nota = `Sugestão: ${SUGESTAO[k]}.`) => `<div class="opcao"><b>${titulo}</b><div class="passo"><button type="button" data-a="ajusta" data-i="${k}:-1" aria-label="${menos}">−</button><output>${preparo[k]}</output><button type="button" data-a="ajusta" data-i="${k}:1" aria-label="${mais}">+</button></div><p class="nota">${nota}</p></div>`;
 function mostrarSala() {
   const link = `${location.origin}${location.pathname}#${sala.codigo}`, dono = anfitriao(), mando = dono === eu(), gente = jogadores.map((j, i) => (j ? i : -1)).filter((i) => i >= 0);
   preparo.ordem = [...preparo.ordem.filter((i) => gente.includes(i)), ...gente.filter((i) => !preparo.ordem.includes(i))];
@@ -176,16 +169,11 @@ function mostrarSala() {
   const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
   document.title = `Sala ${sala.codigo} | O Semeador`;
   por(`<div class="sala"><botao-conversa class="canto"></botao-conversa><h2>${remontando ? 'Jogar de novo' : n < R.MAX ? 'Entrem na sala' : 'Sala completa'}</h2>
-    ${remontando ? '<p class="nota">As opções são as da última partida. Mude o que quiser.</p>' : n < R.MAX ? `<p class="nota">Leiam o QR code com a câmera ou digitem o código no jogo.</p><div class="qr" role="img" aria-label="QR code para entrar na sala">${qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div>` : ''}
+    ${remontando ? '' : n < R.MAX ? `<p class="nota">Leiam o QR code com a câmera ou digitem o código no jogo.</p><div class="qr" role="img" aria-label="QR code para entrar na sala">${qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div>` : ''}
     <p class="cod" aria-label="Código da sala: ${[...sala.codigo].join(' ')}">${sala.codigo}</p>
     ${mando && n > 2 ? '<p class="nota">Deixe os nomes na ordem em que vocês estão sentados, no sentido horário.</p>' : ''}
     <ul class="gente">${lista.map((i, k) => `<li><i class="bola" style="${cor(i)}"></i><b>${nome(i)}</b><span>${i === eu() ? 'você' : jogadores[i].online ? '' : 'desconectou, fica de fora'}</span>${mando && n > 2 ? `<button type="button" data-a="sobe" data-i="${k}" aria-label="Mover ${nome(i)} para antes">↑</button>` : ''}</li>`).join('')}</ul>
     ${mando ? `<div class="opcao"><b>Quem começa?</b><div class="chips">${chip('Sortear', 'primeiro', '', preparo.primeiro === null)}${ligados.map((i) => chip(nome(i), 'primeiro', i, preparo.primeiro === i)).join('')}</div></div>
-    ${escolha('Cartas iniciais', 'mao', R.MAOS)}
-    ${ajuste('Pares de dados no fim da rodada', 'dados', 'Menos dados', 'Mais dados', `Sugestão: ${R.DADOS}. Cada par é um dado de sol e um de chuva.`)}
-    ${escolha('Sóis que trazem a seca', 'seca', R.SECAS)}
-    ${escolha('Pontos de quem completa um caminho primeiro', 'bonus', R.BONUS_OP)}
-    ${ajuste('Pontos de frutos para vencer', 'meta', 'Menos pontos', 'Mais pontos')}
     ${bt(ligados.length < R.MIN ? 'Falta 1 jogador para começar' : 'Começar a semear', 'comecar', '', ligados.length < R.MIN ? 'disabled' : '')}` : `<p>${dono >= 0 ? `${nome(dono)} vai começar a partida.` : 'Esperando os outros.'}</p>`}
     ${n < R.MAX ? bt('Enviar o convite', 'convite', 'leve') : ''}
     <div class="par">${bt('Como jogar', 'regras', 'texto')}${remontando ? bt('Voltar ao resultado', 'resultado', 'texto') : bt('Sair da sala', 'desistir', 'texto')}</div></div>`);
@@ -345,7 +333,7 @@ evento.addEventListener('close', () => { clearTimeout(tEvento); tRolos.forEach(c
 const tempoCurto = (ms) => { const s = Math.round(ms / 1000); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; };
 function resumo(e) {
   const c = Object.values(e.conta), s = (k) => c.reduce((a, x) => a + x[k], 0);
-  return [['Duração', tempo(e.fim.dur)], ['Rodadas', e.rodada], ['Jogadores', e.ordem.length], ['Tempo médio por turno', tempoCurto(e.fim.dur / (e.rodada * e.ordem.length))], ['Cartas iniciais', e.mao], ['Pontos para vencer', e.meta], ['Pares de dados por rodada', e.dados], ['Sóis que trazem a seca', e.seca], ['Pontos de quem completou primeiro', `${e.bonus}${e.abriu !== undefined ? `, para ${jogadores[e.abriu] ? nome(e.abriu) : 'alguém'}` : ''}`], ['Terrenos com dono', `${e.terras.filter((t) => t.dono !== null).length} de 24`], ['Colheitas', s('colheitas')], ['Secas', s('secas')], ['Excessos de água', s('cheias')], ['Sementes perdidas em desastres', s('perdidas')], ['Orações', s('oracoes')]];
+  return [['Duração', tempo(e.fim.dur)], ['Rodadas', e.rodada], ['Jogadores', e.ordem.length], ['Tempo médio por turno', tempoCurto(e.fim.dur / (e.rodada * e.ordem.length))], ...(e.abriu === undefined ? [] : [['Completou um caminho primeiro', jogadores[e.abriu] ? nome(e.abriu) : 'alguém']]), ['Terrenos com dono', `${e.terras.filter((t) => t.dono !== null).length} de 24`], ['Colheitas', s('colheitas')], ['Secas', s('secas')], ['Excessos de água', s('cheias')], ['Sementes perdidas em desastres', s('perdidas')], ['Orações', s('oracoes')]];
 }
 const vias = (e, q) => R.caminhos(e, q).map((k) => (k === 3 ? `os ${e.meta} pontos de frutos` : CAMINHOS[k].toLowerCase()));
 const classificar = (e) => [...e.ordem].sort((a, b) => e.fim.q.includes(b) - e.fim.q.includes(a) || e.fim.cand.includes(b) - e.fim.cand.includes(a) || e.pontos[b] - e.pontos[a]);
@@ -353,8 +341,8 @@ function textoDoResumo(e) {
   const puro = (q) => jogadores[q]?.nome || 'Alguém';
   return [`O Semeador, ${new Date().toLocaleDateString('pt-BR')}`, ...classificar(e).map((q, i) => `${i + 1}. ${puro(q)}${e.fim.q.includes(q) ? ' (venceu)' : ''}: ${n1(e.pontos[q], 'ponto', 'pontos')}, ${n1(col(e, q), 'terreno colhido', 'terrenos colhidos')}, ${e.ordem.indexOf(q) + 1}º a jogar${vias(e, q).length ? `. Completou: ${juntar(vias(e, q))}` : ''}`), ...resumo(e).map(([a, b]) => `${a}: ${b}`)].join('\n');
 }
-/** No fim, a pergunta. Quem abriu a sala vê as opções da última partida já marcadas, e os outros continuam vendo o resultado. */
-const querem = (mando) => `<p class="pergunta">Querem jogar de novo?</p>${mando ? bt('Jogar de novo', 'deNovo') : `<p class="nota">${nome(anfitriao())} escolhe as opções e começa.</p>`}`;
+/** No fim, a pergunta. Quem abriu a sala escolhe quem começa, e os outros continuam vendo o resultado. */
+const querem = (mando) => `<p class="pergunta">Querem jogar de novo?</p>${mando ? bt('Jogar de novo', 'deNovo') : `<p class="nota">${nome(anfitriao())} escolhe quem começa.</p>`}`;
 function mostrarFim() {
   const e = estado, v = e.fim.q, mando = anfitriao() === eu();
   document.title = 'Fim da partida | O Semeador';
@@ -367,18 +355,18 @@ function mostrarFim() {
 }
 
 // ---------- toques ----------
-const comecar = (ordem, primeiro) => {
-  guarda.por('opcoes2', JSON.stringify(opcoesDe(preparo)));
-  return fazer((e) => (e && !['sala', 'fim'].includes(e.fase) ? null : R.preparar({ partida: (e?.p || 0) + 1, ordem, primeiro: primeiro ?? ordem[R.acaso(ordem.length)], ...opcoesDe(preparo), agora: sala.agora() })));
-};
-const lembrar = (e) => { for (const k in SUGESTAO) if (passavel[k](e[k])) preparo[k] = e[k]; preparo.ordem = [...e.ordem]; preparo.primeiro = null; };
+const comecar = (ordem, primeiro) => fazer((e) => {
+  if (e && !['sala', 'fim'].includes(e.fase)) return null;
+  const r = R.preparar({ partida: (e?.p || 0) + 1, ordem, primeiro: primeiro ?? ordem[R.acaso(ordem.length)], agora: sala.agora() });
+  r.estado.escolhido = primeiro ?? null; // para vir marcado de novo na próxima partida
+  return r;
+});
+const lembrar = (e) => { preparo.ordem = [...e.ordem]; preparo.primeiro = e.escolhido ?? null; };
 const ACOES = {
   sobe: (b) => { const k = Number(b.dataset.i), o = preparo.ordem, j = (k + o.length - 1) % o.length, [x] = o.splice(k, 1); o.splice(j, 0, x); desenhar(); },
   primeiro: (b) => { preparo.primeiro = b.dataset.i === '' ? null : Number(b.dataset.i); desenhar(); },
-  opcao: (b) => { const [k, v] = b.dataset.i.split(':'); preparo[k] = Number(v); desenhar(); },
-  ajusta: (b) => { const [k, d] = b.dataset.i.split(':'), v = preparo[k] + Number(d); if (passavel[k](v)) preparo[k] = v; desenhar(); },
   comecar: () => comecar(preparo.ordem.filter((i) => jogadores[i]?.online), preparo.primeiro),
-  // Joga de novo: traz as opções da última partida já marcadas, com os mesmos lugares e quem estava esperando.
+  // Joga de novo: volta à escolha de quem começa, com os mesmos lugares e quem estava esperando.
   deNovo: () => { lembrar(estado); remontando = true; desenhar(); scrollTo(0, 0); },
   resultado: () => { remontando = false; desenhar(); scrollTo(0, 0); },
   paraSala: () => { lembrar(estado); return fazer((e) => ({ estado: { fase: 'sala', p: e.p } })); },
@@ -478,7 +466,7 @@ function abrirMenu() {
     { regras: abrirRegras, sair: () => sairDaSala(false), encerrar: () => abrir(`<h2 id="tit-janela">Encerrar a partida?</h2><p>As plantações se perdem, e todos voltam para a sala.</p>${bt('Encerrar', 'sim')}${bt('Continuar jogando', 'fecha', 'leve')}`, { sim: () => ACOES.paraSala() }) });
 }
 function abrirRegras() {
-  const o = estado?.terras ? estado : preparo, NUM = { 3: 'Três', 4: 'Quatro', 5: 'Cinco' };
+  const o = estado?.terras ? estado : { meta: R.META, dados: R.DADOS, seca: R.SECA, bonus: R.BONUS }, NUM = { 3: 'Três', 4: 'Quatro', 5: 'Cinco' };
   abrir(`<h2 id="tit-janela">Como jogar</h2>
     <p>Adquira terrenos nas quatro regiões, plante e espere o sol e a chuva. Colha antes que o excesso de um deles leve tudo.</p>
     <h3>Quatro caminhos para vencer</h3>

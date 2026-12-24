@@ -26,8 +26,9 @@ export const ORACOES = [
   { nome: 'Espere', qtd: 1, faz: 'Você recebe uma ficha de fé. Três fichas valem uma ação ou uma carta.' },
 ];
 export const MIN = 2, MAX = 5, OFERTA = 4, CHEIA = 4, FE = 3;
-// O que dá para mudar na sala, com o valor sugerido e os limites.
-export const MAO = 3, MAOS = [3, 4, 5, 6, 7], META = 20, METAS = [5, 40], DADOS = 5, DADOS_LIM = [1, 8], SECA = 4, SECAS = [3, 4, 5], BONUS = 1, BONUS_OP = [0, 1, 2, 3];
+// Os valores do jogo, escolhidos pelas simulações. As listas só servem para comparar outros valores nos testes.
+export const MAO = 3, META = 20, DADOS = 5, SECA = 4, BONUS = 1;
+export const MAOS = [3, 4, 5, 6, 7], SECAS = [3, 4, 5], BONUS_OP = [0, 1, 2, 3];
 export const [VAZIO, PLANTADA, PRODUZIDA] = [0, 1, 2];
 
 export class JogadaInvalida extends Error {}
