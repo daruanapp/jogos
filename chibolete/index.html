@@ -14,7 +14,7 @@
 @font-face{font-family:"Alegreya Sans";src:url(fontes/alegreya-sans-500.woff2) format("woff2");font-weight:500;font-display:swap}
 @font-face{font-family:"Alegreya Sans";src:url(fontes/alegreya-sans-700.woff2) format("woff2");font-weight:700;font-display:swap}
 /* Papiro e tinta: a mesma paleta nos dois temas. O rio (oliva) sustenta, o vinho marca a ação. */
-:root{color-scheme:light;--pap:#EFE3C8;--pap2:#DFCDA3;--claro:#F9F1DE;--tinta:#2B2118;--tinta2:#5B4936;--vinho:#7A1F3D;--vinho2:#5E142D;--oliva:#55622D;--ocre:#C58B2A;--tit:'Suez One',Georgia,serif}
+:root{--cv-fundo:#EFE3C8;--cv-tinta:#2B2118;--cv-fraca:#5B4936;--cv-campo:#F9F1DE;--cv-linha:#CDB88A;--cv-forte:#7A1F3D;--cv-sobre:#F9F1DE;--titulo:'Suez One',Georgia,serif;--texto:'Alegreya Sans';color-scheme:light;--pap:#EFE3C8;--pap2:#DFCDA3;--claro:#F9F1DE;--tinta:#2B2118;--tinta2:#5B4936;--vinho:#7A1F3D;--vinho2:#5E142D;--oliva:#55622D;--ocre:#C58B2A;--tit:'Suez One',Georgia,serif}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background-color:var(--pap);background-image:repeating-linear-gradient(0deg,#7a5a2810 0 1px,#0000 1px 5px),repeating-linear-gradient(90deg,#7a5a280b 0 1px,#0000 1px 9px);color:var(--tinta);font:17px/1.5 'Alegreya Sans',system-ui,sans-serif;overflow-x:clip}
@@ -95,6 +95,7 @@ button:disabled{opacity:.35;cursor:default}
 .votos{background:var(--oliva);color:var(--claro);padding:18px;border-radius:6px;text-align:center}.votos b{display:block;font:400 54px/1 var(--tit);margin-bottom:4px}
 /* resultado */
 .vence{background:var(--vinho);color:var(--claro);padding:26px 18px 22px}.vence.g{background:var(--oliva)}.vence>*{max-width:524px;margin-inline:auto}
+.vence{position:relative}.canto{position:absolute;top:calc(6px + env(safe-area-inset-top));right:10px}
 .vence p{margin-top:8px;font-size:18px}.vence h1{font-size:clamp(34px,10vw,48px)}
 .quem{list-style:none;margin:0;padding:0}.quem li{display:grid;grid-template-columns:1fr auto;gap:2px 14px;padding:12px 0;border-top:2px solid var(--tinta)}
 .quem h3{font-size:20px;overflow-wrap:anywhere}.quem .pt{text-align:right;font:400 20px/1.1 var(--tit)}.quem .pt small{display:block;font:500 14px 'Alegreya Sans',sans-serif;color:var(--tinta2);margin-top:3px}
@@ -211,7 +212,7 @@ fim:()=>{const r=S.r,f=r.fim,l=LOCAIS[r.local],es=espiasDaRodada(),ult=S.rodada>
 <ul class="quem">${S.nomes.map((_,i)=>{const c=r.papeis[i],p=c.e?null:l.p[c.p];return `<li><h3>${nome(i)}</h3><div class="pt">+${f.ganho[i]}<small>total ${S.pontos[i]}</small></div>${p?`<p><b>${p[0]}.</b> ${p[1]} <span class="leve">${p[2]}${p[3]?`. ${p[3]}.`:''}</span></p>`:'<p class="e"><b>Espia</b></p>'}</li>`}).join('')}</ul>
 <div class="fim"><button class="pri" data-a="${ult?'podio':'outra'}">${ult?'Ver o placar final':`Ir para a rodada ${S.rodada+1}`}</button></div></main>`},
 
-podio:()=>{const o=S.nomes.map((_,i)=>i).sort((a,b)=>S.pontos[b]-S.pontos[a]),mx=S.pontos[o[0]],g=o.filter(i=>S.pontos[i]===mx),max=Math.max(mx,1);return `<div class="vence g">${h1(g.length===1?`${nome(g[0])} venceu`:'Empate no topo')}<p>${g.length===1?'':g.slice(0,-1).map(nome).join(', ')+' e '+nome(g.at(-1))+', '}${g.length===1?'Terminou':'todos'} com ${mx} ${plural(mx,'ponto','pontos')} em ${S.rodadas} ${plural(S.rodadas,'rodada','rodadas')}.</p></div><main class="tela"><ul class="quem">${o.map(i=>`<li><h3>${nome(i)}</h3><div class="pt">${S.pontos[i]}</div><div class="barra"><i style="width:${S.pontos[i]/max*100}%"></i></div></li>`).join('')}</ul><div class="fim"><button class="pri" data-a="denovo">Jogar de novo</button><button data-a="mudar">Mudar os jogadores</button></div></main>`}
+podio:()=>{const o=S.nomes.map((_,i)=>i).sort((a,b)=>S.pontos[b]-S.pontos[a]),mx=S.pontos[o[0]],g=o.filter(i=>S.pontos[i]===mx),max=Math.max(mx,1);return `<div class="vence g">${h1(g.length===1?`${nome(g[0])} venceu`:'Empate no topo')}<p>${g.length===1?'':g.slice(0,-1).map(nome).join(', ')+' e '+nome(g.at(-1))+', '}${g.length===1?'Terminou':'todos'} com ${mx} ${plural(mx,'ponto','pontos')} em ${S.rodadas} ${plural(S.rodadas,'rodada','rodadas')}.</p></div><main class="tela"><ul class="quem">${o.map(i=>`<li><h3>${nome(i)}</h3><div class="pt">${S.pontos[i]}</div><div class="barra"><i style="width:${S.pontos[i]/max*100}%"></i></div></li>`).join('')}</ul><div class="fim"><h2 class="cen">Querem jogar de novo?</h2><button class="pri" data-a="mudar">Jogar de novo</button></div></main>`}
 };
 const mostra=(foco=true)=>{app.innerHTML=T[S.tela]();if(foco){scrollTo(0,0);app.querySelector('h1')?.focus({preventScroll:true})}clearInterval(tique);if(S.tela==='rodada'){marca();tique=setInterval(marca,250)}salva()};
 const vai=t=>{S.tela=t;erro='';sel={};mostra()};

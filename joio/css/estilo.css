@@ -2,7 +2,7 @@
 @font-face{font-family:Lato;font-weight:400;font-display:swap;src:url(../assets/fontes/Lato_400Regular.woff2) format("woff2")}
 @font-face{font-family:Lato;font-weight:700;font-display:swap;src:url(../assets/fontes/Lato_700Bold.woff2) format("woff2")}
 @font-face{font-family:"Playfair Display";font-weight:700;font-display:swap;src:url(../assets/fontes/PlayfairDisplay_700Bold.woff2) format("woff2")}
-:root{color-scheme:light;--fundo:#013D1A;--escuro:#01290F;--membro:#155638;--creme:#F5E7C9;--papel:#FBF3E0;--ouro:#C49A24;--ouro-claro:#E6C866;--mal:#A52222;--tinta:#222;--suave:#5b5340;--linha:#d9c799;--t:"Playfair Display",Georgia,serif}
+:root{--cv-fundo:#01290F;--cv-tinta:#F5E7C9;--cv-fraca:#dccfaa;--cv-campo:#155638;--cv-linha:#3F6B47;--cv-forte:#E6C866;--cv-sobre:#22190a;--titulo:var(--t);--texto:Lato;color-scheme:light;--fundo:#013D1A;--escuro:#01290F;--membro:#155638;--creme:#F5E7C9;--papel:#FBF3E0;--ouro:#C49A24;--ouro-claro:#E6C866;--mal:#A52222;--tinta:#222;--suave:#5b5340;--linha:#d9c799;--t:"Playfair Display",Georgia,serif}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%;background:var(--fundo)}
 body{margin:0;background:var(--fundo);color:var(--creme);font:16px/1.45 Lato,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -28,6 +28,8 @@ button{cursor:pointer;touch-action:manipulation}
 .inicio img{display:block;width:100%;height:100%;max-height:calc(100dvh - 270px);object-fit:contain}
 .inicio .lado{display:grid;gap:10px;align-content:center;width:100%;max-width:420px;margin:0 auto}
 .inicio h1{font-size:25px;text-align:center}.inicio p{text-align:center;font-size:14px;color:#dccfaa}
+.inicio .conto{display:grid;gap:11px;margin:2px 0 8px}.inicio .conto p{text-align:start;font-size:17px;line-height:1.45;color:var(--creme)}.inicio .conto .diz,.inicio .conto .ref{font-size:15px;color:#dccfaa}.inicio .conto .diz+p{font:700 20px/1.3 var(--t)}
+.s-painel{position:relative}.canto{position:absolute;top:0;right:0;z-index:4}.barra botao-conversa{align-self:center;color:var(--creme)}
 .inicio .outros{color:#dccfaa;text-align:center;padding:12px;text-underline-offset:4px}
 .inicio .par{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 claude-share{justify-self:center;--claude-color:var(--creme);--claude-background:transparent}

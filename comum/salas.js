@@ -16,6 +16,10 @@
 // Quando várias pessoas podem mexer no estado ao mesmo tempo, use sala.mudar(fn): ela refaz a mudança
 // sobre o estado mais novo se outra pessoa publicar antes. Para avisos individuais (votei, estou pronto),
 // use sala.registrar({ individual: 'texto' }), que não disputa com ninguém.
+//
+// Conversa: sala.dizer('texto') e sala.aoConversar(fn). As mensagens não ficam guardadas: cada pessoa mantém as suas
+// no próprio aviso individual enquanto está conectada, e o servidor apaga tudo quando ela sai, fecha a página ou cai.
+// O que já chegou fica só na memória da página aberta. Quem recarrega a página volta a ver as mensagens dos outros.
 
 const VERSAO = '13.5.1';
 const CDN = `https://www.gstatic.com/firebasejs/${VERSAO}`;
@@ -26,6 +30,15 @@ export class ErroDeSala extends Error {
 }
 export const limparCodigo = (t) => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 export const limparNome = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 20);
+export const limparFala = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+const MARCA = '\n#conversa ', FALAS = 40, TAMANHO = 3900; // o banco aceita até 4000 letras em cada aviso individual
+/** Separa o aviso do jogo e as mensagens da conversa, que viajam juntos no aviso individual. */
+function separar(t) {
+  const s = t === null || t === undefined ? '' : String(t), i = s.indexOf(MARCA);
+  if (i < 0) return [s || null, []];
+  let falas = []; try { falas = JSON.parse(s.slice(i + MARCA.length)); } catch { /* aviso estragado: ignora */ }
+  return [s.slice(0, i) || null, (Array.isArray(falas) ? falas : []).slice(-FALAS).filter((f) => Array.isArray(f) && Number.isFinite(f[0]) && typeof f[1] === 'string')];
+}
 const negado = (e) => /permission/i.test(`${e?.code} ${e?.message}`);
 
 function sortearCodigo() {
@@ -125,6 +138,7 @@ export async function conectar({ config, jogo, lugares = 2 }) {
     const cache = new Map();
     const soltar = [];
     let ouvinte = null, seq = 0, estado = null, jogadores = null, presenca = {}, individuais = null, conectado = false, ativa = true, diferenca = 0, lido = false;
+    let minhas = [], ouvinteDaConversa = null; const falas = new Map(); // só na memória desta página
 
     const avisar = () => {
       if (!ativa || !ouvinte || !jogadores || !individuais || !lido) return; // só avisa quando já sabe como a mesa está
@@ -140,7 +154,20 @@ export async function conectar({ config, jogo, lugares = 2 }) {
       ouvinte = fn;
       ouvir(`${base}/jogadores`, (v) => { jogadores = v; });
       ouvir(`${base}/presenca`, (v) => { presenca = v || {}; });
-      ouvir(`${base}/individual`, (v) => { individuais = v || {}; });
+      soltar.push(D.onValue(D.ref(db, `${base}/individual`), (s) => {
+        const v = s.val() || {}, antes = JSON.stringify(individuais), textos = {}, novas = [];
+        for (const [l, t] of Object.entries(v)) {
+          const [texto, lista] = separar(t); if (texto !== null) textos[l] = texto;
+          for (const [quando, dito] of lista) {
+            const id = `${l}.${quando}`; if (falas.has(id)) continue;
+            const f = { id, lugar: Number(l), nome: jogadores?.[l]?.nome || '', texto: limparFala(dito), quando, minha: Number(l) === lugar };
+            falas.set(id, f); novas.push(f);
+          }
+        }
+        individuais = textos;
+        if (JSON.stringify(textos) !== antes) avisar(); // uma mensagem não redesenha o jogo
+        if (novas.length) ouvinteDaConversa?.(conversa(), novas);
+      }));
       ouvir(`${base}/publico`, (v) => { lido = true; seq = v?.seq || 0; estado = v ? JSON.parse(v.j) : null; });
       soltar.push(D.onValue(D.ref(db, '.info/serverTimeOffset'), (s) => { diferenca = s.val() || 0; }));
       ouvir('.info/connected', (v) => {
@@ -148,15 +175,39 @@ export async function conectar({ config, jogo, lugares = 2 }) {
         if (!v) return;
         const eu = D.ref(db, `${base}/presenca/${lugar}`);
         D.onDisconnect(eu).set(false).then(() => ativa && D.set(eu, true)).catch(() => {});
+        if (minhas.length) guardarFalas().catch(() => {}); // caiu e voltou: quem entrar agora também as vê
       });
     }
+
+    // ---------- conversa ----------
+    const conversa = () => [...falas.values()].map((f) => { f.nome ||= jogadores?.[f.lugar]?.nome || ''; return f; }).sort((a, b) => a.quando - b.quando);
+    const junto = (texto) => (minhas.length ? `${texto ?? ''}${MARCA}${JSON.stringify(minhas)}` : texto);
+    const meuAviso = () => D.ref(db, `${base}/individual/${lugar}`);
+    // Antes de escrever, combina com o servidor o que fazer se este celular sumir: apagar as mensagens e deixar só o aviso do jogo.
+    async function guardarFalas() {
+      const texto = individuais?.[lugar] ?? null;
+      while (minhas.length > FALAS || junto(texto)?.length > TAMANHO) minhas.shift();
+      const some = D.onDisconnect(meuAviso()).set(texto), escreve = D.set(meuAviso(), junto(texto));
+      await comPrazo(Promise.all([some, escreve]), 15000, SEM_REDE);
+    }
+    async function dizer(dito) {
+      dito = limparFala(dito); if (!dito) return;
+      if (!individuais || !conectado) throw new ErroDeSala('conexao', 'Sem conexão. Tente de novo.');
+      const fala = [Math.max(agora(), (minhas.at(-1)?.[0] || 0) + 1), dito]; minhas.push(fala);
+      try { await guardarFalas(); } catch (e) { minhas = minhas.filter((f) => f !== fala); falas.delete(`${lugar}.${fala[0]}`); ouvinteDaConversa?.(conversa(), []); throw e; }
+    }
+    const aoConversar = (fn) => { ouvinteDaConversa = fn; fn(conversa(), []); };
+    const calar = async () => { const texto = individuais?.[lugar] ?? null; if (!minhas.length) return; minhas = []; await D.set(meuAviso(), texto); };
 
     // esconder: { pilha: [valores] } ou { pilha: { indice: valor } }. revelar: { 'pilha/indice': 'todos' ou lugar }.
     const segredos = ({ esconder = {}, revelar = {}, individual } = {}) => {
       const m = {};
       for (const [pilha, itens] of Object.entries(esconder)) for (const [i, v] of Object.entries(itens)) m[`oculto/${pilha}/${i}`] = v;
       for (const [k, quem] of Object.entries(revelar)) m[`revelado/${k}`] = String(quem);
-      if (individual !== undefined) m[`individual/${lugar}`] = String(individual);
+      if (individual !== undefined) {
+        m[`individual/${lugar}`] = junto(String(individual));
+        if (minhas.length) D.onDisconnect(meuAviso()).set(String(individual)).catch(() => {});
+      }
       return m;
     };
     async function publicar(novo, extras) {
@@ -201,15 +252,17 @@ export async function conectar({ config, jogo, lugares = 2 }) {
     async function sair() {
       ativa = false;
       soltar.forEach((f) => f());
+      try { await calar(); } catch { /* sem rede: o servidor apaga sozinho */ }
       try { await D.set(D.ref(db, `${base}/presenca/${lugar}`), false); } catch { /* sem rede: o servidor percebe sozinho */ }
     }
     // Libera o lugar para outra pessoa. Só faz sentido antes de a partida começar.
     async function desistir() {
       ativa = false;
       soltar.forEach((f) => f());
+      try { await calar(); } catch { /* sem rede: o servidor apaga sozinho */ }
       await gravar(codigo, { [`jogadores/${lugar}`]: null, [`membros/${uid}`]: null, [`presenca/${lugar}`]: null });
     }
-    return { codigo, lugar, aoMudar, publicar, mudar, registrar, agora, ler: lerSegredo, sair, desistir };
+    return { codigo, lugar, aoMudar, publicar, mudar, registrar, agora, ler: lerSegredo, dizer, aoConversar, sair, desistir };
   }
 
   return { uid, criar, consultar, entrar };

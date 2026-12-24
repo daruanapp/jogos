@@ -6,6 +6,7 @@
 import { conectar, limparCodigo, limparNome } from '../comum/salas.js';
 import { firebaseConfig } from '../comum/firebase-config.js';
 import { qrcode } from '../comum/qrcode.js';
+import { ligarConversa, desligarConversa } from '../comum/conversa.js';
 
 const { app, janela, dlg, esc, nomeLocal, espiga, ico, embaralha, acaso, MIN_POR_N, plural, toca, acorda, LOCAIS, DICAS, voltar } = window.Chibolete;
 const LUGARES = 12, MINIMO = 3;
@@ -32,7 +33,7 @@ const precisos = () => E.ordem.length - E.espias;
 const juntar = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l.at(-1)}`);
 const lerCartao = (t) => { const [a, b, c] = String(t).split('|'); return a === 'e' ? { espia: true, dica: DICAS[+b] } : { espia: false, p: LOCAIS[+c].p[+b], local: +c }; };
 const cartaoDe = (l) => { const t = segredos.get(`${pilhaCartoes()}/${l}`); return t === undefined ? null : lerCartao(t); };
-const topo = (t) => `<header class="topo"><b>Chibolete</b><span>${conectado ? t : 'Sem conexão…'}</span><button data-s="sala">Sala</button></header>`;
+const topo = (t) => `<header class="topo"><b>Chibolete</b><span>${conectado ? t : 'Sem conexão…'}</span><botao-conversa></botao-conversa><button data-s="sala">Sala</button></header>`;
 const h1 = (t, c = '') => `<h1 tabindex="-1" class="${c}">${t}</h1>`;
 const esperando = (t) => `<p class="espera">${t}</p>`;
 
@@ -95,6 +96,7 @@ function abrir(nova) {
   acorda();
   let fila = Promise.resolve();
   sala.aoMudar((n) => { fila = fila.then(() => receber(n)).catch((e) => { console.error(e); erro = mensagem(e); desenhar(); }); });
+  ligarConversa(sala);
 }
 
 /* ---------- novidades da sala ---------- */
@@ -230,11 +232,11 @@ const T = {
   lobby: () => {
     const gente = jogadores.map((j, i) => ({ j, i })).filter((x) => x.j), n = prontos().length;
     return `${topo(`${gente.length} ${plural(gente.length, 'jogador', 'jogadores')}`)}<main class="tela">
-      <div class="cen">${h1(E ? 'Quem joga a próxima?' : 'Entrem na sala', 'gr')}<p class="leve">Leiam o QR code com a câmera ou digitem o código no jogo.</p></div>
-      ${desenhoQR()}<p class="codigo" aria-label="Código ${[...sala.codigo].join(' ')}">${sala.codigo}</p>
+      <div class="cen">${h1(E?.fase === 'podio' ? 'Jogar de novo' : E ? 'Quem joga a próxima?' : 'Entrem na sala', 'gr')}<p class="leve">${E?.fase === 'podio' ? 'As opções são as da última partida. Mude o que quiser.' : 'Leiam o QR code com a câmera ou digitem o código no jogo.'}</p></div>
+      ${E?.fase === 'podio' ? '' : desenhoQR()}<p class="codigo" aria-label="Código ${[...sala.codigo].join(' ')}">${sala.codigo}</p>
       <ul class="gente">${gente.map(({ j, i }) => `<li class="${config.fora.has(i) ? 'fora' : ''}"><b>${esc(j.nome)}</b><small>${i === eu() ? 'você' : !j.online ? 'desconectou' : i === 0 ? 'abriu a sala' : ''}</small>${chefe() && i ? `<button data-s="fora" data-i="${i}">${config.fora.has(i) ? 'Incluir' : 'Tirar'}</button>` : ''}</li>`).join('')}</ul>
       ${chefe() ? ajustes() : ''}
-      <div class="fim"><p class="erro" aria-live="polite">${erro}</p>${chefe() ? `<button class="pri" data-s="comecar" ${n < MINIMO ? 'disabled' : ''}>${n < MINIMO ? `Faltam ${MINIMO - n} para começar` : 'Sortear os personagens'}</button>` : esperando(gente.length < MINIMO ? 'Esperando mais jogadores entrarem.' : `Quando todos entrarem, ${nomeDe(0)} sorteia os personagens.`)}<button data-s="convite">Enviar o convite</button></div></main>`;
+      <div class="fim"><p class="erro" aria-live="polite">${erro}</p>${chefe() ? `<button class="pri" data-s="comecar" ${n < MINIMO ? 'disabled' : ''}>${n < MINIMO ? `Faltam ${MINIMO - n} para começar` : 'Sortear os personagens'}</button>` : esperando(gente.length < MINIMO ? 'Esperando mais jogadores entrarem.' : `Quando todos entrarem, ${nomeDe(0)} sorteia os personagens.`)}<button data-s="convite">Enviar o convite</button>${E?.fase === 'podio' && chefe() ? '<button class="lisa" data-s="resultado">Voltar ao resultado</button>' : ''}</div></main>`;
   },
   espera: () => `${topo(`Rodada ${E.rodada} de ${E.rodadas}`)}<main class="tela cen">${h1('Partida em andamento', 'gr')}<p>Você entra na próxima rodada. Enquanto isso, escute as perguntas e tente descobrir o espia.</p><div class="fim"><button data-s="locais">Ver a lista de locais</button></div></main>`,
   cartoes: () => {
@@ -283,14 +285,14 @@ const T = {
   },
   fim: () => {
     const r = resultado(), l = LOCAIS[r.onde], ult = E.rodada >= E.rodadas;
-    return `<div class="vence ${r.grupo ? 'g' : ''}">${h1(r.titulo)}<p>${r.texto}</p></div><main class="tela"><div><p class="leve">${plural(r.es.length, 'O espia era', 'Os espias eram')} ${r.es.map(nomeDe).join(' e ')}. Vocês estavam em:</p><h2 class="gr">${nomeLocal(l)}</h2><p class="leve">${l.ref}</p></div>
+    return `<div class="vence ${r.grupo ? 'g' : ''}"><botao-conversa class="canto"></botao-conversa>${h1(r.titulo)}<p>${r.texto}</p></div><main class="tela"><div><p class="leve">${plural(r.es.length, 'O espia era', 'Os espias eram')} ${r.es.map(nomeDe).join(' e ')}. Vocês estavam em:</p><h2 class="gr">${nomeLocal(l)}</h2><p class="leve">${l.ref}</p></div>
       <ul class="quem">${E.ordem.map((i) => { const c = r.c[i], p = c.p; return `<li><h3>${nomeDe(i)}</h3><div class="pt">+${r.ganho[i]}<small>total ${r.pontos[i]}</small></div>${c.espia ? '<p class="e"><b>Espia</b></p>' : `<p><b>${p[0]}.</b> ${p[1]} <span class="leve">${p[2]}${p[3] ? `. ${p[3]}.` : ''}</span></p>`}</li>`; }).join('')}</ul>
       <div class="fim">${chefe() ? `<button class="pri" data-s="${ult ? 'podio' : 'outra'}">${ult ? 'Ver o placar final' : `Ir para a rodada ${E.rodada + 1}`}</button>${ult ? '' : '<button data-s="ajustar">Mudar jogadores ou tempo</button>'}` : esperando(`Esperando ${nomeDe(0)} continuar.`)}<p class="erro" aria-live="polite">${erro}</p></div></main>`;
   },
   podio: () => {
     const o = [...E.ordem].sort((a, b) => E.pontos[b] - E.pontos[a]), mx = E.pontos[o[0]], g = o.filter((i) => E.pontos[i] === mx), max = Math.max(mx, 1);
-    return `<div class="vence g">${h1(g.length === 1 ? `${nomeDe(g[0])} venceu` : 'Empate no topo')}<p>${g.length === 1 ? 'Terminou' : `${juntar(g.map(nomeDe))}, todos`} com ${mx} ${plural(mx, 'ponto', 'pontos')} em ${E.rodada} ${plural(E.rodada, 'rodada', 'rodadas')}.</p></div><main class="tela"><ul class="quem">${o.map((i) => `<li><h3>${nomeDe(i)}</h3><div class="pt">${E.pontos[i]}</div><div class="barra"><i style="width:${E.pontos[i] / max * 100}%"></i></div></li>`).join('')}</ul>
-      <div class="fim">${chefe() ? '<button class="pri" data-s="denovo">Jogar de novo</button><button data-s="ajustar">Mudar jogadores ou tempo</button>' : esperando(`Esperando ${nomeDe(0)} começar outra partida.`)}<p class="erro" aria-live="polite">${erro}</p></div></main>`;
+    return `<div class="vence g"><botao-conversa class="canto"></botao-conversa>${h1(g.length === 1 ? `${nomeDe(g[0])} venceu` : 'Empate no topo')}<p>${g.length === 1 ? 'Terminou' : `${juntar(g.map(nomeDe))}, todos`} com ${mx} ${plural(mx, 'ponto', 'pontos')} em ${E.rodada} ${plural(E.rodada, 'rodada', 'rodadas')}.</p></div><main class="tela"><ul class="quem">${o.map((i) => `<li><h3>${nomeDe(i)}</h3><div class="pt">${E.pontos[i]}</div><div class="barra"><i style="width:${E.pontos[i] / max * 100}%"></i></div></li>`).join('')}</ul>
+      <div class="fim"><h2 class="cen">Querem jogar de novo?</h2>${chefe() ? '<button class="pri" data-s="ajustar">Jogar de novo</button>' : esperando(`${nomeDe(0)} escolhe as opções e começa.`)}<p class="erro" aria-live="polite">${erro}</p></div></main>`;
   },
 };
 
@@ -322,7 +324,7 @@ const A = {
     } catch (e) { if (e.name !== 'AbortError') b.textContent = `Envie este código: ${sala.codigo}`; }
   },
   sair: async () => {
-    dlg.open && dlg.close(); const s = sala, comecou = !!E; sala = null; clearInterval(tique);
+    dlg.open && dlg.close(); const s = sala, comecou = !!E; sala = null; desligarConversa(); clearInterval(tique);
     history.replaceState(null, '', location.pathname); if (!comecou) guarda.por('sala', '');
     voltar(); try { await (comecou ? s.sair() : s.desistir()); } catch { /* sem rede */ }
   },
@@ -333,7 +335,9 @@ const A = {
   comecar: () => (E?.fase === 'fim' ? A.outra() : A.denovo()),
   denovo: () => sortear({ partida: (E?.partida || 0) + 1, rodada: 1, pontos: {}, usados: E?.usados || [], primeiro: null }),
   outra: () => { const r = resultado(), i = E.ordem.indexOf(E.primeiro); sortear({ partida: E.partida, rodada: E.rodada + 1, pontos: { ...r.pontos }, usados: [...E.usados, r.onde], primeiro: E.ordem[(i + 1) % E.ordem.length] }); },
-  ajustar: () => { ajustando = true; desenhar(); },
+  // As opções voltam como estavam na última partida, mesmo que a página tenha sido recarregada.
+  ajustar: () => { config = { ...config, espias: E.espias, minutos: Math.round(E.total / 60000), rodadas: E.rodadas }; ajustando = true; desenhar(); },
+  resultado: () => { ajustando = false; desenhar(); },
   podio: () => { const r = resultado(); mexer((e) => (e.fase !== 'fim' ? null : { estado: { ...e, fase: 'podio', pontos: r.pontos, usados: [...e.usados, r.onde] } })); },
   iniciar: () => mexer((e) => { if (e.fase !== 'cartoes') return null; e.fase = 'rodada'; andar(e); return { estado: e }; }),
   pausa: () => mexer((e) => { if (e.fase !== 'rodada') return null; e.fimEm ? parar(e) : andar(e); return { estado: e }; }),

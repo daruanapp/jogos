@@ -8,6 +8,7 @@
 import { conectar, limparCodigo, limparNome } from '../../comum/salas.js';
 import { firebaseConfig } from '../../comum/firebase-config.js';
 import { qrcode } from '../../comum/qrcode.js';
+import { ligarConversa, desligarConversa, pausarConversa } from '../../comum/conversa.js';
 
 const J = window.JOIO, T = window.JOIO_TEXTOS, APP = window.JOIO_APP;
 const LUGARES = 16, MIN = 5, MAX = 15, INICIO_DO_RELOGIO = 3000;
@@ -90,6 +91,7 @@ function abrirSala(nova) {
   if (modo === 'narrador') prepararNarrador();
   let fila = Promise.resolve();
   sala.aoMudar((n) => { fila = fila.then(() => (modo === 'narrador' ? novidadeNarrador(n) : novidadeJogador(n))).catch((x) => { console.error(x); APP.aviso(mensagem(x)); }); });
+  ligarConversa(sala);
 }
 async function convidar(b) {
   try {
@@ -182,7 +184,7 @@ const nivel = { iniciante: 'Iniciante', intermediaria: 'Intermediária', avancad
 function desenharNarrador() {
   if (modo !== 'narrador' || L.etapa === 'jogo') return;
   const y = scrollY, n = L.ordem.length, foco = document.activeElement?.id === 's-sem' ? $('#s-sem').value : null;
-  raiz.innerHTML = L.etapa === 'fichas' ? narradorFichas() : `<main class="s-tela"><div class="s-painel largo"><h1>Sala do narrador</h1><p>Os jogadores leem o QR code com a câmera ou digitam o código no jogo.</p>${desenhoQR()}<p class="s-codigo" aria-label="Código ${[...sala.codigo].join(' ')}">${sala.codigo}</p>${bt('Enviar o convite', 'convite', 'claro')}
+  raiz.innerHTML = L.etapa === 'fichas' ? narradorFichas() : `<main class="s-tela"><div class="s-painel largo"><botao-conversa class="canto"></botao-conversa><h1>${L.outra ? 'Jogar de novo' : 'Sala do narrador'}</h1><p>${L.outra ? 'A roda e a composição são as da última partida. Mude o que quiser.' : 'Os jogadores leem o QR code com a câmera ou digitam o código no jogo.'}</p>${desenhoQR()}<p class="s-codigo" aria-label="Código ${[...sala.codigo].join(' ')}">${sala.codigo}</p>${bt('Enviar o convite', 'convite', 'claro')}
     <section class="s-cartao"><h2>A roda <small>${n} ${n === 1 ? 'jogador' : 'jogadores'}</small></h2><p class="nota">Deixe na ordem em que estão sentados, no sentido horário.</p><ol class="s-roda">${L.ordem.map((c, i) => `<li><b>${i + 1}. ${e(nomeDaChave(c))}</b><small>${typeof c === 'number' ? (online(c) ? '' : 'desconectou') : 'sem celular'}</small>${typeof c === 'number' ? '' : `<button type="button" data-j="tirarSem" data-i="${c}" aria-label="Tirar ${e(nomeDaChave(c))}">Tirar</button>`}<button type="button" data-j="sobe" data-i="${i}" aria-label="Mover ${e(nomeDaChave(c))} para antes" ${n < 2 ? 'disabled' : ''}>↑</button><button type="button" data-j="desce" data-i="${i}" aria-label="Mover ${e(nomeDaChave(c))} para depois" ${n < 2 ? 'disabled' : ''}>↓</button></li>`).join('') || '<li>Ninguém entrou ainda.</li>'}</ol>
       <form class="s-sem"><input type="text" id="s-sem" maxlength="20" autocomplete="off" placeholder="Alguém sem celular" aria-label="Nome de quem vai jogar sem celular"><button class="b">Incluir</button></form></section>
     ${n >= MIN && n <= MAX ? `<section class="s-cartao"><h2>Composição</h2><div class="s-ops">${J.COMPOSICOES.filter((c) => c.jogadores === n).map((c) => `<button type="button" data-j="comp" data-i="${c.id}" aria-pressed="${L.comp === c.id}"><b>${c.nome}</b><small>${nivel[c.dificuldade]}, cerca de ${c.noites} noites</small><span>${e(c.descricao)}</span></button>`).join('')}<button type="button" data-j="comp" data-i="minha" aria-pressed="${L.comp === 'minha'}"><b>Montar a minha</b><small>Escolher os personagens um a um</small></button></div>${L.comp ? (L.comp === 'minha' ? montar(n) : `<div class="cartela">${papeisEscolhidos().map((r) => `<figure>${img(r)}${nomeP(r)}</figure>`).join('')}</div>`) : ''}</section>
@@ -197,7 +199,7 @@ function montar(n) {
 }
 function narradorFichas() {
   const f = L.fichas, falta = L.ordem.filter((c) => typeof c === 'number' && !Object.values(f.donos).includes(c));
-  return `<main class="s-tela"><div class="s-painel largo"><h1>Cada um escolhe uma ficha</h1><p>Se duas pessoas tocarem na mesma ficha ao mesmo tempo, fica com quem entrou primeiro na sala.</p><div class="s-viradas">${f.lista.map((_, i) => `<figure class="${f.donos[i] !== undefined ? 'pega' : ''}">${verso}<figcaption>${f.donos[i] !== undefined ? e(nomeDaChave(f.donos[i])) : ''}</figcaption></figure>`).join('')}</div>
+  return `<main class="s-tela"><div class="s-painel largo"><botao-conversa class="canto"></botao-conversa><h1>Cada um escolhe uma ficha</h1><p>Se duas pessoas tocarem na mesma ficha ao mesmo tempo, fica com quem entrou primeiro na sala.</p><div class="s-viradas">${f.lista.map((_, i) => `<figure class="${f.donos[i] !== undefined ? 'pega' : ''}">${verso}<figcaption>${f.donos[i] !== undefined ? e(nomeDaChave(f.donos[i])) : ''}</figcaption></figure>`).join('')}</div>
     <p class="s-falha" role="status">Falta escolher: ${juntar(falta.map((c) => e(nomeDaChave(c)) + (online(c) ? '' : ' (desconectou)')))}.</p>${bt('Sortear para quem falta', 'completar', 'claro')}${bt('Voltar para a sala', 'lobby', 'claro')}</div></main>`;
 }
 /** O Neófito recebe uma ficha de Membro fora de jogo; o Perseguidor acredita ser o Inimigo. */
@@ -245,7 +247,7 @@ function montarPartida(por) {
   raiz.innerHTML = ''; Object.assign(APP.ui, APP.limpo(), { tela: 'mesa', oculto: false, folha: null, cartao: null, campos: {} }); APP.desenhar(); scrollTo(0, 0);
 }
 function voltarAoLobby() {
-  APP.sessao.apagar(); L = novaMesa({ partida: L.partida + 1, ordem: L.ordem, semCel: L.semCel, comp: L.comp, minha: L.minha, modo: L.modo, seg: L.seg, chegada: L.chegada, cont: L.cont });
+  APP.sessao.apagar(); L = novaMesa({ partida: L.partida + 1, ordem: L.ordem, semCel: L.semCel, comp: L.comp, minha: L.minha, modo: L.modo, seg: L.seg, chegada: L.chegada, cont: L.cont, outra: L.etapa === 'jogo' });
   Object.assign(APP.ui, APP.limpo(), { folha: null, cartao: null }); APP.desenhar(); desenharNarrador(); scrollTo(0, 0);
 }
 const ACOES_N = {
@@ -255,7 +257,7 @@ const ACOES_N = {
   papel: (i) => { L.minha = L.minha.includes(i) ? L.minha.filter((x) => x !== i) : [...L.minha, i]; },
   tirarSem: (i) => { L.semCel = L.semCel.filter((x) => x.id !== i); L.ordem = L.ordem.filter((x) => x !== i); L.comp = null; },
   distribuir, completar: completarFichas, lobby: voltarAoLobby, fechaInfo: () => { raiz.innerHTML = ''; return true; },
-  sair: () => { const s = sala; sala = null; clearInterval(relogio); L = null; jogadores = []; sairParaInicio(); s.sair(); return true; },
+  sair: () => { const s = sala; sala = null; desligarConversa(); clearInterval(relogio); L = null; jogadores = []; sairParaInicio(); s.sair(); return true; },
 };
 function trocar(i, d) { const n = L.ordem.length, j = (i + d + n) % n, [c] = L.ordem.splice(i, 1); L.ordem.splice(j, 0, c); }
 
@@ -332,6 +334,7 @@ async function lerResposta() {
 }
 /** Depois de cada desenho do Grimório, acerta o que cada celular deve receber. */
 function aoDesenhar() {
+  if (modo === 'narrador') pausarConversa(L?.etapa === 'jogo' && S()?.phase === 'night'); // à noite, ninguém conversa
   if (modo !== 'narrador' || !L || L.etapa !== 'jogo' || !S()) return;
   const s = S(), a = s.phase === 'night' ? J.passoAtual(s) : null;
   for (const p of s.players) {
@@ -431,7 +434,7 @@ async function novidadeJogador(n) {
   if (E?.fi?.x?.[s.lugar] !== undefined && P.toque !== null) P.toque = null;
   desenharJogador();
 }
-const cab = (t, sub) => `<header class="p-topo"><span>${conectado ? sub || '' : 'Sem conexão…'}</span><button type="button" data-j="menu">Sala ${sala.codigo}</button></header>${t ? `<h1 tabindex="-1">${t}</h1>` : ''}`;
+const cab = (t, sub) => `<header class="p-topo"><span>${conectado ? sub || '' : 'Sem conexão…'}</span><botao-conversa></botao-conversa><button type="button" data-j="menu">Sala ${sala.codigo}</button></header>${t ? `<h1 tabindex="-1">${t}</h1>` : ''}`;
 const botaoCarta = () => (carta ? '<button type="button" class="b claro p-ver" data-segurar>Segure para ver seu personagem</button>' : '');
 const discos = (l) => `<div class="figs">${l.map(([r, t]) => `<figure>${r ? img(r) : ''}<figcaption>${t}</figcaption></figure>`).join('')}</div>`;
 
@@ -545,6 +548,7 @@ function desenharJogador() {
   if (segurando) { pendente = true; return; } pendente = false;
   const nome = !E || E.et === 'lobby' ? 'espera' : E.et === 'fichas' ? (E.ordem.some((x) => x[0] === sala.lugar) ? 'fichas' : 'fora') : !meu() ? 'fora' : E.fase;
   const chave = [nome, E?.p, E?.rod, msg?.id, P.enviada ? 1 : 0, P.visto, E?.vot?.n, E?.vot?.fim, E?.ind?.join(), E?.res?.join()].join('|'), y = scrollY;
+  pausarConversa(nome === 'night'); // à noite, ninguém conversa: a tela não acende nem entrega quem está acordado
   document.body.dataset.fase = nome === 'night' ? (msg && P.visto !== msg.id ? 'vez' : 'noite') : 'dia';
   // Sem novidade na tela, nada é trocado: um toque em andamento não se perde.
   const html = `<main class="p-tela">${TELAS[nome]()}</main>`;
@@ -570,7 +574,7 @@ const ACOES_J = {
   guia: () => folhaJ('Personagens', J.PERSONAGENS.map((r) => `<article class="pers">${img(r.id)}<div><h3>${r.nome}${r.minJogadores > 5 ? ' (7+)' : ''}</h3><p>${e(r.poder)}</p></div></article>`).join('')),
   menu: () => folhaJ(`Sala ${sala.codigo}`, `${desenhoQR()}<p>Se você cair, leia o QR code de novo com este mesmo celular.</p>${bt('Conhecer os personagens', 'guia')}${bt('Sair da sala', 'sair')}`),
   fecha: () => { $('.veu')?.remove(); },
-  sair: async () => { const s = sala, comecou = E && E.et !== 'lobby'; sala = null; cancelAnimationFrame(quadro); delete document.body.dataset.fase; E = carta = msg = null; jogadores = []; if (!comecou) guarda.por('sala', ''); sairParaInicio(); try { await (comecou ? s.sair() : s.desistir()); } catch { /* sem rede */ } },
+  sair: async () => { const s = sala, comecou = E && E.et !== 'lobby'; sala = null; desligarConversa(); cancelAnimationFrame(quadro); delete document.body.dataset.fase; E = carta = msg = null; jogadores = []; if (!comecou) guarda.por('sala', ''); sairParaInicio(); try { await (comecou ? s.sair() : s.desistir()); } catch { /* sem rede */ } },
 };
 function folhaJ(t, h) { $('.veu')?.remove(); raiz.insertAdjacentHTML('beforeend', `<div class="veu"><section class="folha" role="dialog" aria-modal="true" aria-label="${e(t)}"><header><h2>${t}</h2><button type="button" data-j="fecha">Fechar</button></header><div class="miolo pilha">${h}</div></section></div>`); }
 

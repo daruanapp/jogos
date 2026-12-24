@@ -2,6 +2,7 @@
 import { conectar, limparCodigo, limparNome } from '../comum/salas.js';
 import { firebaseConfig } from '../comum/firebase-config.js';
 import { qrcode } from '../comum/qrcode.js';
+import { ligarConversa, desligarConversa } from '../comum/conversa.js';
 import * as R from './regras.js';
 import { COR, cena, definicoes, figura } from './arte.js';
 
@@ -44,6 +45,8 @@ const juntar = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')}
 const agrupar = (ms) => ORDEM.filter((m) => ms.includes(m)).map((m) => R.quantos(ms.filter((x) => x === m).length, m));
 
 // ---------- abertura ----------
+/** O texto que apresenta a história, para alguém ler em voz alta. */
+const CONTO = `<div class="conto"><p class="diz">Leia em voz alta para o seu rival:</p><p>Nos dias de Salomão, todos os caminhos levavam a Jerusalém.</p><p>De três em três anos, os navios voltavam cheios de ouro, prata e marfim. A rainha de Sabá chegou com uma caravana de camelos, e nunca mais se viram tantas especiarias juntas.</p><p>Uma corte assim precisa de alguém que compre e venda em nome do rei. A vaga é uma só, e dois mercadores acabam de abrir a tenda na mesma praça: vocês.</p><p>Quem vende cedo leva as melhores fichas. Quem espera junta mais cartas e ganha bônus, se o outro não chegar antes.</p><p>Olho no mercado, segredo sobre os camelos e boa sorte. O rei está vendo.</p><p class="ref">1 Reis 10:1–29</p></div>`;
 function mostrarInicio({ convite = null } = {}) {
   document.title = 'Os Mercadores de Salomão';
   const antiga = guarda.ler('sala');
@@ -51,6 +54,7 @@ function mostrarInicio({ convite = null } = {}) {
   tela.innerHTML = `<div class="capa">${cena()}<form class="painel" novalidate>
     <h1>Os Mercadores de Salomão</h1>
     <p class="sub">${convite ? `${esc(anfitriao || 'Alguém')} convidou você para a sala ${esc(convite.codigo)}` : 'Trocas, vendas e caravanas para dois jogadores'}</p>
+    ${convite ? '' : CONTO}
     <div class="campo"><label for="nome">Seu nome</label><input id="nome" maxlength="20" autocomplete="given-name" enterkeyhint="go" value="${esc(guarda.ler('nome'))}"></div>
     ${convite ? '<button class="bt" data-a="aceitar">Entrar na sala</button><button type="button" class="bt texto" data-a="outra">Abrir outra sala</button>'
       : `<div class="campo" id="cx-codigo" hidden><label for="codigo">Código da sala</label><input id="codigo" class="codigo" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
@@ -105,7 +109,7 @@ function entrarNaSala(nova) {
   sala = nova; estado = null; chaveMostrada = ''; resultado = null; novaRodadaPronta = false; cartas.clear(); limparSelecao();
   guarda.por('sala', sala.codigo);
   history.replaceState(null, '', `#${sala.codigo}`);
-  sala.aoMudar(receber);
+  sala.aoMudar(receber); ligarConversa(sala);
   manterAcesa();
 }
 
@@ -155,7 +159,7 @@ function mostrarSala() {
   const link = `${location.origin}${location.pathname}#${sala.codigo}`;
   const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
   document.title = `Sala ${sala.codigo} | Os Mercadores de Salomão`;
-  tela.innerHTML = `<div class="sala">
+  tela.innerHTML = `<div class="sala"><botao-conversa class="canto"></botao-conversa>
     <h2>${completa ? 'Caravanas prontas' : 'Sua sala está aberta'}</h2>
     ${completa ? '' : `<p>Peça para o outro jogador ler com a câmera do celular, ou digitar o código no jogo.</p>
     <div class="qr" role="img" aria-label="QR code para entrar na sala">${qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div>`}
@@ -167,7 +171,7 @@ function mostrarSala() {
     const a = ev.target.closest('[data-a]')?.dataset.a;
     if (a === 'regras') abrirRegras();
     if (a === 'convite') convidar(link);
-    if (a === 'desistir') { const s = sala; sala = null; guarda.por('sala', ''); limparEndereco(); mostrarInicio(); try { await s.desistir(); } catch { /* sem rede */ } }
+    if (a === 'desistir') { const s = sala; sala = null; desligarConversa(); guarda.por('sala', ''); limparEndereco(); mostrarInicio(); try { await s.desistir(); } catch { /* sem rede */ } }
     if (a === 'dar') darCartas(ev.target.closest('button'), () => R.distribuir({ partida: 1, rodada: 1, selos: [0, 0], primeiro: R.sortearQuemComeca() }));
   };
 }
@@ -210,7 +214,7 @@ function mostrarMesa(animar) {
   tela.innerHTML = `<div class="mesa">
     <header class="faixa"><span class="nome">${esc(nome(r))}</span>${selosDe(r, e.selos)}
       <span class="dados num"><b>${e.maos[r].length}</b> ${e.maos[r].length === 1 ? 'carta' : 'cartas'}, <b>${nf}</b> ${nf === 1 ? 'ficha' : 'fichas'}</span>
-      <button class="mais" data-a="menu" aria-label="Abrir menu"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.200"/><circle cx="12" cy="12" r="2.200"/><circle cx="12" cy="19" r="2.200"/></svg></button></header>
+      <botao-conversa></botao-conversa><button class="mais" data-a="menu" aria-label="Abrir menu"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.200"/><circle cx="12" cy="12" r="2.200"/><circle cx="12" cy="19" r="2.200"/></svg></button></header>
     <p class="ultima ${animar ? 'nova' : ''}" aria-live="polite">${descrever(u)}</p>
     <section class="tesouro" aria-label="Fichas à venda">${ORDEM.map((m) => {
       const f = R.fichasRestantes(e, m);
@@ -328,7 +332,7 @@ function mostrarFim() {
   const porque = e.motivo === 'fichas' ? 'Três mercadorias esgotaram.' : 'O baralho acabou.';
   const desempate = r.desempate === 'bonus' ? ' Desempate por fichas de bônus.' : r.desempate === 'fichas' ? ' Desempate por fichas de mercadoria.' : r.vencedor === null ? ' Ninguém leva o selo e a rodada se repete.' : '';
   const linha = (fig, rotulo, f) => `<tr><td>${fig ? `<span class="fig">${figura(fig)}</span>` : ''}${rotulo}</td>${ordem.map((i) => `<td class="num">${f(r.lados[i], i)}</td>`).join('')}</tr>`;
-  d.innerHTML = `<div class="jan"><div class="trof"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#d-selo"/></svg><h2 id="tit-fim">${titulo}</h2><p>${porque}${desempate}</p></div>
+  d.innerHTML = `<div class="jan"><botao-conversa class="canto"></botao-conversa><div class="trof"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#d-selo"/></svg><h2 id="tit-fim">${titulo}</h2><p>${porque}${desempate}</p></div>
     <table class="placar"><thead><tr><th>Rodada ${e.rodada}</th>${ordem.map((i) => `<th>${q(i)}</th>`).join('')}</tr></thead><tbody>
     ${ORDEM.map((m) => linha(m, MERC[m].curto, (l) => l.porMerc[m])).join('')}
     ${linha('', 'Bônus', (l) => `${l.totalBonus}${l.bonus.length ? ` <small>(${l.bonus.map((b) => b.valor).join('+')})</small>` : ''}`)}
@@ -347,8 +351,8 @@ function pintarBotaoDoFim() {
     $('.nota', d).textContent = 'As cartas já foram distribuídas.';
     b.textContent = 'Ir para a mesa'; b.onclick = () => d.close();
   } else {
-    $('.nota', d).textContent = r.campeao !== null || r.vencedor === null ? '' : 'Quem perdeu começa a próxima.';
-    b.textContent = r.campeao !== null ? 'Jogar outra partida' : 'Próxima rodada';
+    $('.nota', d).textContent = r.campeao !== null ? 'Querem jogar de novo?' : r.vencedor === null ? '' : 'Quem perdeu começa a próxima.';
+    b.textContent = r.campeao !== null ? 'Jogar de novo' : 'Próxima rodada';
     b.onclick = async () => { await darCartas(b, () => R.proximaRodada(e, r)); if (estado !== e || novaRodadaPronta) d.close(); };
   }
 }
@@ -362,7 +366,7 @@ function abrirMenu() {
     const a = ev.target.closest('[data-a]')?.dataset.a;
     if (a || ev.target === d) d.close();
     if (a === 'regras') abrirRegras();
-    if (a === 'sair') { const s = sala; sala = null; estado = null; limparEndereco(); mostrarInicio(); await s.sair(); }
+    if (a === 'sair') { const s = sala; sala = null; desligarConversa(); estado = null; limparEndereco(); mostrarInicio(); await s.sair(); }
   };
   d.showModal();
 }

@@ -2,6 +2,7 @@
 import { conectar, limparCodigo, limparNome } from '../comum/salas.js';
 import { firebaseConfig } from '../comum/firebase-config.js';
 import { qrcode } from '../comum/qrcode.js';
+import { ligarConversa, desligarConversa } from '../comum/conversa.js';
 import * as R from './regras.js';
 import { cena, dado, definicoes, fruto, icone, terreno } from './arte.js';
 
@@ -20,6 +21,7 @@ $('#arte').innerHTML = definicoes();
 let conexao = null, sala = null, jogadores = [], estado = null, ocupado = false, ultimaTela = '', chaveVista = '';
 let compra = [], aberta = null, fila = Promise.resolve();     // compra: o que marquei para comprar. aberta: o terreno na janela
 const cartas = new Map();                                     // o que este celular já pode ver
+let remontando = false; // a partida acabou, e quem abriu a sala está escolhendo as opções da próxima
 const preparo = { ordem: [], primeiro: null, mao: R.MAO, meta: R.META };
 try { const o = JSON.parse(guarda.ler('opcoes')); if (R.MAOS.includes(o.mao)) preparo.mao = o.mao; if (o.meta >= METAS[0] && o.meta <= METAS[1]) preparo.meta = o.meta; } catch { /* primeira vez */ }
 
@@ -48,12 +50,15 @@ const lugar = (t) => `${TERRENOS[t.tipo].nome} em ${REGIOES[t.reg]}`;
 const tempo = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? 'menos de 1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
 
 // ---------- abertura ----------
+/** O texto que apresenta a história, para alguém ler em voz alta. */
+const CONTO = `<div class="conto"><p class="diz">Leia em voz alta para o grupo:</p><p>Um semeador saiu para semear.</p><p>Parte da semente caiu à beira do caminho, e os pássaros comeram. Parte caiu entre as pedras, brotou depressa e secou. Parte caiu entre os espinhos e foi sufocada. E parte caiu em boa terra, e deu muito fruto.</p><p>Hoje, quem segura a semente são vocês. Os quatro solos estão espalhados por Jerusalém, Jericó, Belém e Betânia, e cada um escolhe onde vai plantar.</p><p>Só que ninguém manda no céu. O sol que faz crescer também seca, e a chuva que rega também afoga.</p><p>Plantem, esperem e orem. E, quando o trigo amadurecer, não demorem para colher.</p><p class="ref">Mateus 13:1–23</p></div>`;
 function mostrarInicio({ convite = null, falha = '' } = {}) {
   document.title = 'O Semeador'; ultimaTela = '';
   const antiga = guarda.ler('sala'), quem = convite?.nomes?.find(Boolean);
   tela.innerHTML = `<div class="capa">${cena()}<form class="painel" novalidate>
     <h1>O Semeador</h1>
     <p class="sub">${convite ? `${esc(quem || 'Alguém')} convidou você para a sala ${esc(convite.codigo)}` : 'Quatro solos, sol, chuva e fé. Plantem, esperem e colham antes que o clima leve tudo. De 2 a 6 jogadores.'}</p>
+    ${convite ? '' : CONTO}
     <div class="campo"><label for="nome">Seu nome</label><input id="nome" maxlength="20" autocomplete="given-name" enterkeyhint="go" value="${esc(guarda.ler('nome'))}"></div>
     ${convite ? '<button class="bt" data-a="aceitar">Entrar na sala</button><button type="button" class="bt texto" data-a="outra">Abrir outra sala</button>'
       : `<div class="campo" id="cx-codigo" hidden><label for="codigo">Código da sala</label><input id="codigo" class="codigo" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
@@ -105,11 +110,12 @@ function entrarNaSala(nova) {
   sala = nova; estado = null; ultimaTela = ''; chaveVista = ''; cartas.clear(); compra = []; aberta = null; Object.assign(preparo, { ordem: [], primeiro: null });
   guarda.por('sala', sala.codigo); history.replaceState(null, '', `#${sala.codigo}`);
   sala.aoMudar((n) => { fila = fila.then(() => atualizar(n)).catch((e) => { console.error(e); avisar(mensagem(e)); }); });
+  ligarConversa(sala);
   manterAcesa();
 }
 async function sairDaSala(liberar) {
   if (estado?.ordem && !estado.ordem.includes(eu())) liberar = true; // quem só assistia devolve o lugar
-  const s = sala; sala = null; estado = null; limparEndereco(); if (liberar) guarda.por('sala', ''); janela.close(); evento.close(); mostrarInicio();
+  const s = sala; sala = null; estado = null; desligarConversa(); remontando = false; limparEndereco(); if (liberar) guarda.por('sala', ''); janela.close(); evento.close(); mostrarInicio();
   try { await (liberar ? s.desistir() : s.sair()); } catch { /* sem rede */ }
 }
 
@@ -117,12 +123,12 @@ async function sairDaSala(liberar) {
 async function atualizar({ jogadores: js, estado: e, conectado }) {
   if (!sala) return;
   const minha = sala; jogadores = js; document.body.dataset.rede = conectado ? 'ok' : 'fora';
-  if (!e || e.fase === 'sala') { if (estado?.ordem) { janela.close(); evento.close(); } estado = e; chaveVista = ''; desenhar(); return; }
+  if (!e || e.fase === 'sala') { if (estado?.ordem) { janela.close(); evento.close(); } estado = e; chaveVista = ''; remontando = false; desenhar(); return; }
   // busca no banco as cartas abertas e as minhas, se ainda não as conheço
   await Promise.all([...e.oferta, ...(e.maos[eu()] || [])].filter((r) => !cartas.has(r)).map(async (r) => { const [p, i] = r.split('/'); cartas.set(r, await sala.ler(p, i)); }));
   if (sala !== minha) return;
   const chave = `${e.p}.${e.n}`, nova = chave !== chaveVista, antes = estado;
-  estado = e; chaveVista = chave;
+  estado = e; chaveVista = chave; if (e.fase !== 'fim') remontando = false;
   if (nova) compra = [];
   const seguiu = antes?.terras && antes.p === e.p && e.n === antes.n + 1;
   desenhar(nova && seguiu ? tocados(e.ult) : []); document.body.dataset.n = chave;
@@ -152,7 +158,7 @@ function por(html) { if (html === ultimaTela) return; const y = scrollY; ultimaT
 function desenhar(mudou = []) {
   if (!sala) return;
   if (!estado || estado.fase === 'sala') return mostrarSala();
-  if (estado.fase === 'fim') return mostrarFim();
+  if (estado.fase === 'fim') return remontando && anfitriao() === eu() ? mostrarSala() : mostrarFim();
   mostrarMesa(mudou);
 }
 
@@ -163,8 +169,8 @@ function mostrarSala() {
   if (!ligados.includes(preparo.primeiro)) preparo.primeiro = null;
   const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
   document.title = `Sala ${sala.codigo} | O Semeador`;
-  por(`<div class="sala"><h2>${n < R.MAX ? 'Entrem na sala' : 'Sala completa'}</h2>
-    ${n < R.MAX ? `<p class="nota">Leiam o QR code com a câmera ou digitem o código no jogo.</p><div class="qr" role="img" aria-label="QR code para entrar na sala">${qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div>` : ''}
+  por(`<div class="sala"><botao-conversa class="canto"></botao-conversa><h2>${remontando ? 'Jogar de novo' : n < R.MAX ? 'Entrem na sala' : 'Sala completa'}</h2>
+    ${remontando ? '<p class="nota">As opções são as da última partida. Mude o que quiser.</p>' : n < R.MAX ? `<p class="nota">Leiam o QR code com a câmera ou digitem o código no jogo.</p><div class="qr" role="img" aria-label="QR code para entrar na sala">${qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div>` : ''}
     <p class="cod" aria-label="Código da sala: ${[...sala.codigo].join(' ')}">${sala.codigo}</p>
     ${mando && n > 2 ? '<p class="nota">Deixe os nomes na ordem em que vocês estão sentados, no sentido horário.</p>' : ''}
     <ul class="gente">${lista.map((i, k) => `<li><i class="bola" style="${cor(i)}"></i><b>${nome(i)}</b><span>${i === eu() ? 'você' : jogadores[i].online ? '' : 'desconectou, fica de fora'}</span>${mando && n > 2 ? `<button type="button" data-a="sobe" data-i="${k}" aria-label="Mover ${nome(i)} para antes">↑</button>` : ''}</li>`).join('')}</ul>
@@ -173,7 +179,7 @@ function mostrarSala() {
     <div class="opcao"><b>Pontos de frutos para vencer</b><div class="passo"><button type="button" data-a="meta" data-i="-1" aria-label="Menos pontos">−</button><output>${preparo.meta}</output><button type="button" data-a="meta" data-i="1" aria-label="Mais pontos">+</button></div><p class="nota">No manual são ${R.META}.</p></div>
     ${bt(ligados.length < R.MIN ? 'Falta 1 jogador para começar' : 'Começar a semear', 'comecar', '', ligados.length < R.MIN ? 'disabled' : '')}` : `<p>${dono >= 0 ? `${nome(dono)} vai começar a partida.` : 'Esperando os outros.'}</p>`}
     ${n < R.MAX ? bt('Enviar o convite', 'convite', 'leve') : ''}
-    <div class="par">${bt('Como jogar', 'regras', 'texto')}${bt('Sair da sala', 'desistir', 'texto')}</div></div>`);
+    <div class="par">${bt('Como jogar', 'regras', 'texto')}${remontando ? bt('Voltar ao resultado', 'resultado', 'texto') : bt('Sair da sala', 'desistir', 'texto')}</div></div>`);
 }
 
 const marcas = (t) => (t.sol || t.agua ? `<span class="clima">${t.sol ? `<span class="csol">${icone('sol')}${t.sol}</span>` : ''}${t.agua ? `<span class="cagua">${icone('agua')}${t.agua}</span>` : ''}</span>` : '');
@@ -222,8 +228,8 @@ function mostrarMesa(mudou) {
   const e = estado, minha = minhaVez(), al = alerta(e);
   document.title = minha ? 'Sua vez! | O Semeador' : 'O Semeador';
   por(`<div class="mesa"><div class="cima">
-    <header class="faixa"><h1>${minha ? 'Sua vez' : `Vez de ${nome(e.vez)}`}</h1><span class="rod">Rodada ${e.rodada}</span>
-      <button type="button" class="mais ajuda" data-a="ajuda" aria-label="Ajuda: o que fazer no turno"><span aria-hidden="true">?</span></button>
+    <header class="faixa"><div class="tit"><h1>${minha ? 'Sua vez' : `Vez de ${nome(e.vez)}`}</h1><span class="rod">Rodada ${e.rodada}</span></div>
+      <botao-conversa></botao-conversa><button type="button" class="mais ajuda" data-a="ajuda" aria-label="Ajuda: o que fazer no turno"><span aria-hidden="true">?</span></button>
       <button type="button" class="mais" data-a="menu" aria-label="Abrir menu"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.200"/><circle cx="12" cy="12" r="2.200"/><circle cx="12" cy="19" r="2.200"/></svg></button></header>
     <ul class="pessoas" aria-label="Jogadores">${e.ordem.map((q) => `<li class="${q === e.vez ? 'vez' : ''}" style="${cor(q)}"><button type="button" data-a="pessoa" data-i="${q}"><i class="bola"></i><b>${q === eu() ? 'Você' : nome(q)}</b><span class="pt">${e.pontos[q]}<small> de ${e.meta}</small></span>
       <span class="tem"><span aria-label="${n1(e.maos[q].length, 'carta', 'cartas')} na mão">${icone('mao')}${e.maos[q].length}</span><span aria-label="${n1(col(e, q), 'terreno colhido', 'terrenos colhidos')}">${icone('cesto')}${col(e, q)}</span><span aria-label="${n1(e.fe[q], 'ficha', 'fichas')} de fé">${icone('fe')}${e.fe[q]}</span>${jogadores[q]?.online ? '' : '<span class="mudo">caiu</span>'}</span></button></li>`).join('')}</ul>
@@ -323,13 +329,15 @@ function textoDoResumo(e) {
   const puro = (q) => jogadores[q]?.nome || 'Alguém';
   return [`O Semeador, ${new Date().toLocaleDateString('pt-BR')}`, ...classificar(e).map((q, i) => `${i + 1}. ${puro(q)}${e.fim.q.includes(q) ? ' (venceu)' : ''}: ${n1(e.pontos[q], 'ponto', 'pontos')}, ${n1(col(e, q), 'terreno colhido', 'terrenos colhidos')}, ${e.ordem.indexOf(q) + 1}º a jogar${vias(e, q).length ? `. Completou: ${juntar(vias(e, q))}` : ''}`), ...resumo(e).map(([a, b]) => `${a}: ${b}`)].join('\n');
 }
+/** No fim, a pergunta. Quem abriu a sala vê as opções da última partida já marcadas, e os outros continuam vendo o resultado. */
+const querem = (mando) => `<p class="pergunta">Querem jogar de novo?</p>${mando ? bt('Jogar de novo', 'deNovo') : `<p class="nota">${nome(anfitriao())} escolhe as opções e começa.</p>`}`;
 function mostrarFim() {
   const e = estado, v = e.fim.q, mando = anfitriao() === eu();
   document.title = 'Fim da partida | O Semeador';
-  por(`<div class="fim"><h2>${v.length > 1 ? `${maiuscula(juntar(v.map((q) => (q === eu() ? 'você' : nome(q)))))} venceram juntos!` : v[0] === eu() ? 'Você venceu!' : `${nome(v[0])} venceu!`}</h2>
+  por(`<div class="fim"><botao-conversa class="canto"></botao-conversa><h2>${v.length > 1 ? `${maiuscula(juntar(v.map((q) => (q === eu() ? 'você' : nome(q)))))} venceram juntos!` : v[0] === eu() ? 'Você venceu!' : `${nome(v[0])} venceu!`}</h2>
     <p>${e.fim.cand.length > 1 ? `${e.fim.cand.length} pessoas completaram um caminho. ${v.length > 1 ? 'Empate também nos frutos.' : 'Os pontos de frutos decidiram.'}` : `Completou ${juntar(vias(e, v[0]))}.`}</p>
     <ol class="placar">${classificar(e).map((q) => `<li style="${cor(q)}"><i class="bola"></i><b>${q === eu() ? 'Você' : nome(q)}</b><span class="pt">${e.pontos[q]}</span><small>${n1(col(e, q), 'terreno colhido', 'terrenos colhidos')}${vias(e, q).length ? `. Completou: ${juntar(vias(e, q))}` : ''}</small></li>`).join('')}</ol>
-    ${mando ? `${bt('Jogar de novo', 'deNovo')}${bt('Mudar as opções', 'paraSala', 'leve')}` : `<p class="nota">${nome(anfitriao())} pode começar outra partida.</p>`}
+    ${querem(mando)}
     <h3>Resumo da partida</h3><table class="tab resumo"><tbody>${resumo(e).map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>
     ${bt('Copiar o resumo', 'copiar', 'leve')}${bt('Sair para o início', 'sair', 'texto')}</div>`);
 }
@@ -339,15 +347,17 @@ const comecar = (ordem, primeiro) => {
   guarda.por('opcoes', JSON.stringify({ mao: preparo.mao, meta: preparo.meta }));
   return fazer((e) => (e && !['sala', 'fim'].includes(e.fase) ? null : R.preparar({ partida: (e?.p || 0) + 1, ordem, primeiro: primeiro ?? ordem[R.acaso(ordem.length)], mao: preparo.mao, meta: preparo.meta, agora: sala.agora() })));
 };
+const lembrar = (e) => { preparo.mao = e.mao; preparo.meta = e.meta; preparo.ordem = [...e.ordem]; preparo.primeiro = null; };
 const ACOES = {
   sobe: (b) => { const k = Number(b.dataset.i), o = preparo.ordem, j = (k + o.length - 1) % o.length, [x] = o.splice(k, 1); o.splice(j, 0, x); desenhar(); },
   primeiro: (b) => { preparo.primeiro = b.dataset.i === '' ? null : Number(b.dataset.i); desenhar(); },
   mao: (b) => { preparo.mao = Number(b.dataset.i); desenhar(); },
   meta: (b) => { preparo.meta = Math.min(METAS[1], Math.max(METAS[0], preparo.meta + Number(b.dataset.i))); desenhar(); },
   comecar: () => comecar(preparo.ordem.filter((i) => jogadores[i]?.online), preparo.primeiro),
-  // Joga de novo com os mesmos lugares e quem estava esperando. Se alguém caiu, volta para a sala, onde dá para ver quem falta.
-  deNovo: () => { preparo.mao = estado.mao; preparo.meta = estado.meta; const o = estado.ordem; if (o.some((q) => !jogadores[q]?.online)) return ACOES.paraSala(); return comecar([...o, ...jogadores.map((j, i) => (j?.online ? i : -1)).filter((i) => i >= 0 && !o.includes(i))], null); },
-  paraSala: () => { preparo.mao = estado.mao; preparo.meta = estado.meta; preparo.ordem = [...estado.ordem]; preparo.primeiro = null; return fazer((e) => ({ estado: { fase: 'sala', p: e.p } })); },
+  // Joga de novo: traz as opções da última partida já marcadas, com os mesmos lugares e quem estava esperando.
+  deNovo: () => { lembrar(estado); remontando = true; desenhar(); scrollTo(0, 0); },
+  resultado: () => { remontando = false; desenhar(); scrollTo(0, 0); },
+  paraSala: () => { lembrar(estado); return fazer((e) => ({ estado: { fase: 'sala', p: e.p } })); },
   convite: async () => {
     const url = `${location.origin}${location.pathname}#${sala.codigo}`;
     try { if (navigator.share) return void await navigator.share({ title: 'O Semeador', text: `Entre na minha sala de O Semeador: ${sala.codigo}`, url }); await navigator.clipboard.writeText(url); avisar('Link copiado'); }

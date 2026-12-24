@@ -195,7 +195,7 @@
     }
     const msg = s.players.length >= 5 && v.erros.length ? `<ul class="faixa mal">${v.erros.map((x) => `<li>${e(x)}</li>`).join('')}</ul>` : '';
     const avs = v.avisos.length && s.players.length >= 5 ? `<ul class="faixa">${v.avisos.map((x) => `<li>${e(x)}</li>`).join('')}</ul>` : '';
-    return `<div class="corpo pilha">${cab('foco', 'Monte a roda', s.players.length < 5 ? 'Adicione as pessoas na ordem em que estão sentadas, com a ficha que cada uma recebeu.' : 'Toque em uma ficha para editar, mover ou remover.')}${J.sugestao(s) ? cartaoSugestao(s) + cont : cont + cartaoSugestao(s)}${cfg ? `<div>${cfg}</div>` : ''}${msg}${avs}${SALA() ? SALA().noPreparo() : ''}</div>
+    return `<div class="corpo pilha">${cab('foco', 'Monte a roda', proximoNome() ? 'Recolham e distribuam as fichas de novo. Ao adicionar, os nomes da última partida já vêm escritos, na mesma ordem.' : s.players.length < 5 ? 'Adicione as pessoas na ordem em que estão sentadas, com a ficha que cada uma recebeu.' : 'Toque em uma ficha para editar, mover ou remover.')}${J.sugestao(s) ? cartaoSugestao(s) + cont : cont + cartaoSugestao(s)}${cfg ? `<div>${cfg}</div>` : ''}${msg}${avs}${SALA() ? SALA().noPreparo() : ''}</div>
       ${acoes(`${bt('Adicionar jogador', 'abrirAdicionar', {}, v.pronto ? '' : 'cheio', s.players.length >= 15 ? 'disabled' : '')}${bt('Iniciar', 'abrirInicio', {}, v.pronto ? 'cheio' : '', v.pronto ? '' : 'disabled')}`)}`;
   }
 
@@ -319,7 +319,7 @@
       ${acoes(bt('Encerrar dia', 'abrirFimDia') + bt('Indicar', 'modoIndicar', {}, 'cheio', podeInd ? '' : 'disabled'))}`;
   }
   function quadroFinal(s) { const v = T.vitoria[s.winner]; return `<div class="final ${s.winner}"><h2 id="foco" tabindex="-1">${v.equipe}</h2><p>${v.frase}</p></div><p>${T.vitoria.motivo[s.winReason]}${s.winPlayerId ? ` <b>${N(s.winPlayerId)}</b>.` : ''}</p>`; }
-  const painelFim = (s) => `<div class="corpo pilha">${quadroFinal(s)}<div class="fila">${bt('Mostrar resultado', 'mostrarResultado')}${bt('Revelar personagens', 'abrirRevelacao')}</div></div>${acoes(bt('Desfazer', 'desfazer') + bt('Nova partida', 'abrirNova', {}, 'cheio'))}`;
+  const painelFim = (s) => `<div class="corpo pilha">${quadroFinal(s)}<div class="fila">${bt('Mostrar resultado', 'mostrarResultado')}${bt('Revelar personagens', 'abrirRevelacao')}</div><h3>Querem jogar de novo?</h3></div>${acoes(bt('Desfazer', 'desfazer') + bt('Jogar de novo', 'deNovo', {}, 'cheio'))}`;
 
   function painel(s) {
     if (s.inconsistency) return `<div class="corpo pilha">${cab('foco', 'Estado incoerente')}<p class="faixa mal">${e(s.inconsistency)}</p></div>${acoes(bt('Desfazer', 'desfazer') + bt('Corrigir', 'abrirCorrecao', {}, 'cheio'))}`;
@@ -481,8 +481,10 @@
 
   /* ───────────── desenho ───────────── */
   const app = document.getElementById('app');
-  const inicioHTML = () => `<main class="inicio"><img src="assets/identidade/capa.webp" alt="Capa de JOIO: O mal cresce entre nós. Um jogo de dedução social, 5 a 15 jogadores mais narrador, 23 personagens."><div class="lado"><h1>Grimório do Narrador</h1><p>Conduza a partida neste aparelho. Os jogadores podem usar o celular ou não.</p>${sessao.estado ? bt('Continuar partida', 'continuar', {}, 'ouro') : bt('Só com o celular do narrador', 'novaPartida', {}, 'ouro')}${bt('Cada um no seu celular', 'sala', {}, 'claro cheia-larga')}<div class="par">${bt('Personagens', 'guia', {}, 'claro')}${bt('Prólogo', 'prologo', {}, 'claro')}</div><a class="outros" href="../">Outros jogos</a></div></main>`;
-  const mesaHTML = (s) => `<nav class="barra" aria-label="Ferramentas"><button type="button" ${at('desfazer')} ${sessao.pilha.length ? '' : 'disabled'}>Desfazer</button><button type="button" ${at('lista')}>${ui.lista ? 'Roda' : 'Lista'}</button><button type="button" ${at('guia')}>Guia</button><button type="button" ${at('mais')}>Mais</button><button type="button" class="oc" ${at('ocultar')}>Ocultar</button></nav><main class="mesa">${ui.lista ? listaHTML(s) : rodaHTML(s)}<section class="papel" aria-label="Ação atual">${painel(s)}</section></main>`;
+  /* O prólogo do manual, sem a última fala, que é da primeira noite. */
+  const conto = () => { const p = J.REGRAS.prologo; return `<div class="conto"><p class="diz">Leia em voz alta para o grupo:</p>${p.paragrafos.filter((x) => !/Fechem os olhos/.test(x)).flatMap((x, i) => (i ? [x] : [x.slice(0, x.indexOf('.') + 1), x.slice(x.indexOf('.') + 2)])).map((x) => `<p>${x}</p>`).join('')}<p class="ref">Mateus 13:24–30</p></div>`; };
+  const inicioHTML = () => `<main class="inicio"><img src="assets/identidade/capa.webp" alt="Capa de JOIO: O mal cresce entre nós. Um jogo de dedução social, 5 a 15 jogadores mais narrador, 23 personagens."><div class="lado"><h1>Grimório do Narrador</h1><p>Conduza a partida neste aparelho. Os jogadores podem usar o celular ou não.</p>${conto()}${sessao.estado ? bt('Continuar partida', 'continuar', {}, 'ouro') : bt('Só com o celular do narrador', 'novaPartida', {}, 'ouro')}${bt('Cada um no seu celular', 'sala', {}, 'claro cheia-larga')}${bt('Personagens', 'guia', {}, 'claro cheia-larga')}<a class="outros" href="../">Outros jogos</a></div></main>`;
+  const mesaHTML = (s) => `<nav class="barra" aria-label="Ferramentas"><button type="button" ${at('desfazer')} ${sessao.pilha.length ? '' : 'disabled'}>Desfazer</button><button type="button" ${at('lista')}>${ui.lista ? 'Roda' : 'Lista'}</button><button type="button" ${at('guia')}>Guia</button><button type="button" ${at('mais')}>Mais</button><botao-conversa></botao-conversa><button type="button" class="oc" ${at('ocultar')}>Ocultar</button></nav><main class="mesa">${ui.lista ? listaHTML(s) : rodaHTML(s)}<section class="papel" aria-label="Ação atual">${painel(s)}</section></main>`;
 
   let chaveFoco = '';
   function desenhar() {
@@ -521,6 +523,9 @@
 
   /* ───────────── toques ───────────── */
   const folha = (tipo, x) => { ui.folha = { tipo, ...(x || {}) }; };
+  /* Os nomes da partida anterior, na ordem da roda: ao adicionar alguém, o próximo já vem escrito. */
+  let ultimaRoda = [];
+  const proximoNome = () => ultimaRoda.find((n) => !S().players.some((p) => p.name === n)) || '';
   const campo = (id) => { const el = document.getElementById(id); return el ? el.value : ui.campos[id] || ''; };
   function selecionar(id) {
     const c = escolha(), p = P(id);
@@ -556,9 +561,16 @@
     abrirRoteiro() { folha('roteiro'); }, abrirNova() { folha('nova'); },
     apagar() { if (SALA()) { ui.folha = null; return SALA().voltarAoLobby(); } sessao.apagar(); Object.assign(ui, limpo(), { tela: 'inicio', folha: null, cartao: null, campos: {} }); },
 
+    /** Outra partida com a mesma configuração. Na sala, volta à roda já montada. Sem sala, traz a composição e os nomes, na ordem. */
+    deNovo() {
+      if (SALA()) { ui.folha = null; return SALA().voltarAoLobby(); }
+      const s = S(), comp = s.suggestionId; ultimaRoda = s.players.map((p) => p.name);
+      A.novaPartida(); if (comp) sessao.fazer('sugerir', { id: comp }, 'composição da última partida'); sessao.pilha = []; sessao.salvar();
+    },
+
     /* preparação */
-    abrirAdicionar() { ui.campos.nome = ''; folha('adicionar'); },
-    adicionarPapel(d) { ui.campos.nome = ''; folha('adicionar'); A.escolherPapel(d); },
+    abrirAdicionar() { ui.campos.nome = proximoNome(); folha('adicionar'); },
+    adicionarPapel(d) { ui.campos.nome = proximoNome(); folha('adicionar'); A.escolherPapel(d); },
     abrirSugestoes() { const s = S(), c = J.sugestao(s); folha('sugestoes', { n: c ? c.jogadores : Math.min(15, Math.max(5, s.players.length || 7)) }); },
     sugestoesN(d) { ui.folha.n = +d.n; },
     usarSugestao(d) { if (fazer('sugerir', { id: d.id }, 'composição sugerida')) ui.folha = null; },

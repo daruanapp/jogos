@@ -2,6 +2,7 @@
 import { conectar, limparCodigo, limparNome } from '../comum/salas.js';
 import { firebaseConfig } from '../comum/firebase-config.js';
 import { qrcode } from '../comum/qrcode.js';
+import { ligarConversa, desligarConversa } from '../comum/conversa.js';
 import * as R from './regras.js';
 import { EVENTOS, SECOES } from './eventos.js';
 import { cena, simbolo } from './arte.js';
@@ -19,6 +20,7 @@ const lerJson = (k) => { try { return JSON.parse(guarda.ler(k)); } catch { retur
 
 let conexao = null, sala = null, local = false;               // local: um celular só, passando de mão em mão
 let jogadores = [], estado = null, ocupado = false, ultimaTela = '', chaveVista = '';
+let remontando = false; // a partida acabou, e quem abriu a sala está escolhendo as opções da próxima
 const preparo = { ordem: [], primeiro: null, modo: 'data', caixas: [1], mao: null };
 Object.assign(preparo, lerJson('opcoes') || {}, { ordem: [], primeiro: null, mao: null });
 let nomes = lerJson('nomes') || ['', ''];                     // quem joga com um celular só
@@ -46,12 +48,15 @@ const chip = (texto, a, i, on, extra = '') => `<button type="button" class="chip
 
 // ---------- abertura ----------
 /** etapa: '' escolhe como jogar; 'sala' pede o nome para abrir ou entrar em uma sala. */
+/** O texto que apresenta a história, para alguém ler em voz alta. */
+const CONTO = `<div class="conto"><p class="diz">Leia em voz alta para o grupo:</p><p>Para tudo existe uma hora certa debaixo do céu.</p><p>Tempo de plantar e tempo de colher, tempo de chorar e tempo de rir. Quem escreveu Eclesiastes sabia que nenhuma história acontece fora de hora.</p><p>O mar se abriu no dia certo. O gigante caiu no dia certo. E o galo cantou bem na hora.</p><p>Mas que hora foi essa? Hoje, as histórias da Bíblia se embaralharam, e quem vai colocar tudo no lugar são vocês.</p><p>Uma carta de cada vez, digam o que veio antes e o que veio depois. O tempo não perdoa palpite ruim.</p><p class="ref">Eclesiastes 3:1–8</p></div>`;
 function mostrarInicio({ convite = null, falha = '', etapa = convite ? 'sala' : '' } = {}) {
   document.title = TITULO; ultimaTela = '';
   const antiga = guarda.ler('sala'), quem = convite?.nomes?.find(Boolean), parada = lerJson('partida');
   tela.innerHTML = `<div class="capa">${cena()}<form class="painel" novalidate>
     <h1>${TITULO}</h1>
     <p class="sub">${convite ? `${esc(quem || 'Alguém')} convidou você para a sala ${esc(convite.codigo)}` : 'O que veio antes: Davi ou Rute? Coloquem as histórias da Bíblia em ordem. De 2 a 8 jogadores.'}</p>
+    ${convite || etapa === 'sala' ? '' : CONTO}
     ${etapa !== 'sala' ? `${parada ? bt('Continuar a partida', 'retomar') : ''}${bt('Cada um no seu celular', 'comSala', parada ? 'leve' : '')}${bt('Um celular para todos', 'umCelular', 'leve')}`
       : `<div class="campo"><label for="nome">Seu nome</label><input id="nome" maxlength="20" autocomplete="given-name" enterkeyhint="go" value="${esc(guarda.ler('nome'))}"></div>
       ${convite ? '<button class="bt" data-a="aceitar">Entrar na sala</button><button type="button" class="bt texto" data-a="outra">Jogar de outro jeito</button>'
@@ -107,20 +112,21 @@ function entrarNaSala(nova) {
   sala = nova; local = false; estado = null; ultimaTela = ''; chaveVista = ''; Object.assign(preparo, { ordem: [], primeiro: null, mao: null });
   guarda.por('sala', sala.codigo); history.replaceState(null, '', `#${sala.codigo}`);
   sala.aoMudar(({ jogadores: js, estado: e, conectado }) => { if (!sala) return; jogadores = js; document.body.dataset.rede = conectado ? 'ok' : 'fora'; receber(e); });
+  ligarConversa(sala);
   manterAcesa();
 }
 async function sairDaSala(liberar) {
   if (estado?.ordem && !estado.ordem.includes(eu())) liberar = true; // quem só assistia devolve o lugar
-  const s = sala; sala = null; estado = null; limparEndereco(); if (liberar) guarda.por('sala', ''); fecharTudo(); mostrarInicio();
+  const s = sala; sala = null; estado = null; desligarConversa(); remontando = false; limparEndereco(); if (liberar) guarda.por('sala', ''); fecharTudo(); mostrarInicio();
   try { await (liberar ? s.desistir() : s.sair()); } catch { /* sem rede */ }
 }
 const fecharTudo = () => { janela.close(); revela.close(); };
-const sairDoLocal = () => { local = false; estado = null; chaveVista = ''; fecharTudo(); mostrarInicio(); };
+const sairDoLocal = () => { local = false; estado = null; remontando = false; chaveVista = ''; fecharTudo(); mostrarInicio(); };
 
 // ---------- chegada de novidades ----------
 function receber(e) {
   const chave = e?.p ? `${e.p}.${e.n}.${e.fase}` : '', antes = estado, nova = chave !== chaveVista;
-  estado = e; chaveVista = chave;
+  estado = e; chaveVista = chave; if (e?.fase !== 'fim') remontando = false;
   if (nova) sel = { carta: null, vao: null };
   desenhar();
   document.body.dataset.n = chave;
@@ -159,7 +165,7 @@ function por(html) {
 function desenhar() {
   if (!sala && !local) return;
   if (!estado || estado.fase === 'sala') return local ? mostrarNomes() : mostrarSala();
-  if (estado.fase === 'fim') return mostrarFim();
+  if (estado.fase === 'fim') return remontando && mando() ? (local ? mostrarNomes() : mostrarSala()) : mostrarFim();
   mostrarMesa();
 }
 
@@ -179,12 +185,12 @@ function opcoes(quem, lista) {
 function mostrarNomes() {
   document.title = TITULO; local = true; sala = null;
   const lista = nomes.map((n, i) => [i, esc(limparNome(n) || `Jogador ${i + 1}`)]);
-  por(`<div class="sala"><h2>Quem vai jogar?</h2><p class="nota">Escrevam os nomes na ordem em que estão sentados, no sentido horário.</p>
+  por(`<div class="sala"><h2>${remontando ? 'Jogar de novo' : 'Quem vai jogar?'}</h2><p class="nota">${remontando ? 'Os nomes e as opções são os da última partida. Mudem o que quiserem.' : 'Escrevam os nomes na ordem em que estão sentados, no sentido horário.'}</p>
     <ol class="nomes">${nomes.map((n, i) => `<li><i>${i + 1}</i><input data-n="${i}" data-f="n${i}" value="${esc(n)}" maxlength="20" autocomplete="off" enterkeyhint="next" aria-label="Nome do jogador ${i + 1}" placeholder="Jogador ${i + 1}">${nomes.length > R.MIN ? `<button type="button" data-a="tiraNome" data-i="${i}" aria-label="Tirar o jogador ${i + 1}">✕</button>` : ''}</li>`).join('')}</ol>
     ${nomes.length < R.MAX ? bt('Adicionar jogador', 'maisNome', 'leve') : ''}
     ${opcoes(nomes.length, lista)}
     ${bt('Começar', 'comecarLocal')}
-    <div class="par">${bt('Como jogar', 'regras', 'texto')}${bt('Voltar', 'sairLocal', 'texto')}</div></div>`);
+    <div class="par">${bt('Como jogar', 'regras', 'texto')}${remontando ? bt('Voltar ao resultado', 'resultado', 'texto') : bt('Voltar', 'sairLocal', 'texto')}</div></div>`);
 }
 function mostrarSala() {
   const link = `${location.origin}${location.pathname}#${sala.codigo}`, dono = anfitriao(), gente = jogadores.map((j, i) => (j ? i : -1)).filter((i) => i >= 0);
@@ -193,15 +199,15 @@ function mostrarSala() {
   if (!ligados.includes(preparo.primeiro)) preparo.primeiro = null;
   const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
   document.title = `Sala ${sala.codigo} | ${TITULO}`;
-  por(`<div class="sala"><h2>${n < R.MAX ? 'Entrem na sala' : 'Sala completa'}</h2>
-    ${n < R.MAX ? `<p class="nota">Leiam o QR code com a câmera ou digitem o código no jogo.</p><div class="qr" role="img" aria-label="QR code para entrar na sala">${qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div>` : ''}
+  por(`<div class="sala"><botao-conversa class="canto"></botao-conversa><h2>${remontando ? 'Jogar de novo' : n < R.MAX ? 'Entrem na sala' : 'Sala completa'}</h2>
+    ${remontando ? '<p class="nota">As opções são as da última partida. Mude o que quiser.</p>' : n < R.MAX ? `<p class="nota">Leiam o QR code com a câmera ou digitem o código no jogo.</p><div class="qr" role="img" aria-label="QR code para entrar na sala">${qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div>` : ''}
     <p class="cod" aria-label="Código da sala: ${[...sala.codigo].join(' ')}">${sala.codigo}</p>
     ${mando() && n > 2 ? '<p class="nota">Deixe os nomes na ordem em que vocês estão sentados, no sentido horário.</p>' : ''}
     <ul class="gente">${lista.map((i, k) => `<li><b>${nome(i)}</b><span>${i === eu() ? 'você' : jogadores[i].online ? '' : 'desconectou, fica de fora'}</span>${mando() && n > 2 ? `<button type="button" data-a="sobe" data-i="${k}" aria-label="Mover ${nome(i)} para antes">↑</button>` : ''}</li>`).join('')}</ul>
     ${mando() ? `${opcoes(Math.max(ligados.length, R.MIN), ligados.map((i) => [i, nome(i)]))}
     ${bt(ligados.length < R.MIN ? 'Falta 1 jogador para começar' : 'Começar', 'comecar', '', ligados.length < R.MIN ? 'disabled' : '')}` : `<p>${dono >= 0 ? `${nome(dono)} vai começar a partida.` : 'Esperando os outros.'}</p>`}
     ${n < R.MAX ? bt('Enviar o convite', 'convite', 'leve') : ''}
-    <div class="par">${bt('Como jogar', 'regras', 'texto')}${bt('Sair da sala', 'desistir', 'texto')}</div></div>`);
+    <div class="par">${bt('Como jogar', 'regras', 'texto')}${remontando ? bt('Voltar ao resultado', 'resultado', 'texto') : bt('Sair da sala', 'desistir', 'texto')}</div></div>`);
 }
 
 const evento = (c, e, nova) => {
@@ -230,7 +236,7 @@ function mostrarMesa() {
   document.title = soueu(e.vez) ? `Sua vez! | ${TITULO}` : TITULO;
   por(`<div class="mesa"><div class="cima">
     <header class="faixa"><h1>${soueu(e.vez) ? 'Sua vez' : `Vez de ${nome(e.vez)}`}</h1><span class="modo">${e.modo === 'livro' ? 'por livro' : 'por data'}</span>
-      <button type="button" class="mais" data-a="menu" aria-label="Abrir menu"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.200"/><circle cx="12" cy="12" r="2.200"/><circle cx="12" cy="19" r="2.200"/></svg></button></header>
+      <botao-conversa></botao-conversa><button type="button" class="mais" data-a="menu" aria-label="Abrir menu"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.200"/><circle cx="12" cy="12" r="2.200"/><circle cx="12" cy="19" r="2.200"/></svg></button></header>
     <ul class="pessoas" aria-label="Jogadores e quantas cartas faltam">${e.ordem.map((q) => `<li class="${q === e.vez ? 'vez' : ''} ${e.ativos.includes(q) ? '' : 'saiu'}"><button type="button" data-a="ver" data-i="${q}" aria-label="${nome(q)}, ${cartas(e.maos[q].length)}"><b>${soueu(q) ? 'Você' : nome(q)}</b>${jogadores[q]?.online ? '' : '<i class="mudo">caiu</i>'}<span class="q">${e.maos[q].length}</span></button></li>`).join('')}</ul>
     ${al ? `<p class="alerta">${al}</p>` : ''}
     <p class="fato" aria-live="polite">${descrever(e)}</p>
@@ -278,14 +284,16 @@ function depoisDeVer(e) {
   scrollTo({ top: scrollY + r.top - 56 - (livre - r.height) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
+/** No fim, a pergunta. Quem comanda vê as opções da última partida já marcadas, e os outros continuam vendo o resultado. */
+const querem = (m) => `<p class="pergunta">Querem jogar de novo?</p>${m ? bt('Jogar de novo', 'deNovo') : `<p class="nota">${nome(anfitriao())} escolhe as opções e começa.</p>`}`;
 function mostrarFim() {
   const e = estado, v = e.fim.q, m = mando();
   document.title = `Fim da partida | ${TITULO}`;
   const fila = [...e.ordem].sort((a, b) => v.includes(b) - v.includes(a) || e.maos[a].length - e.maos[b].length);
-  por(`<div class="fim"><h2>${v.length > 1 ? `${juntar(v.map((q) => (soueu(q) ? 'você' : nome(q)))).replace(/^./, (l) => l.toUpperCase())} venceram juntos!` : soueu(v[0]) ? 'Você venceu!' : `${nome(v[0])} venceu!`}</h2>
+  por(`<div class="fim"><botao-conversa class="canto"></botao-conversa><h2>${v.length > 1 ? `${juntar(v.map((q) => (soueu(q) ? 'você' : nome(q)))).replace(/^./, (l) => l.toUpperCase())} venceram juntos!` : soueu(v[0]) ? 'Você venceu!' : `${nome(v[0])} venceu!`}</h2>
     <p>${v.length > 1 ? 'As cartas acabaram e ninguém errou o desempate.' : e.desempate ? 'Decidido no desempate.' : `Todas as ${e.mao} cartas no lugar, em ${e.rodada} rodadas.`}</p>
     <ol class="placar">${fila.map((q) => `<li><b>${soueu(q) ? 'Você' : nome(q)}</b><span>${v.includes(q) ? 'venceu' : e.maos[q].length ? `${e.maos[q].length === 1 ? 'faltou' : 'faltaram'} ${cartas(e.maos[q].length)}` : 'caiu no desempate'}</span></li>`).join('')}</ol>
-    ${m ? `${bt('Jogar de novo', 'deNovo')}${bt('Mudar as opções', 'paraSala', 'leve')}` : `<p class="nota">${nome(anfitriao())} pode começar outra partida.</p>`}${bt('Sair para o início', local ? 'sairLocal' : 'sair', 'texto')}
+    ${querem(m)}${bt('Sair para o início', local ? 'sairLocal' : 'sair', 'texto')}
     <h3>A linha que vocês montaram</h3><ol class="linha">${e.linha.map((c) => evento(c, e, false)).join('')}</ol></div>`);
 }
 
@@ -298,7 +306,7 @@ const comecar = (ordem, primeiro) => {
   });
 };
 const jogada = (fn) => { const { p, n } = estado; return fazer((e) => (!e || e.p !== p || e.n !== n || e.fase !== 'jogo' ? null : fn(e))); };
-const lembrar = (e) => { preparo.modo = e.modo; preparo.caixas = e.caixas; preparo.mao = e.mao; };
+const lembrar = (e) => { preparo.modo = e.modo; preparo.caixas = e.caixas; preparo.mao = e.mao; preparo.ordem = [...e.ordem]; preparo.primeiro = null; };
 const ACOES = {
   sobe: (b) => { const k = Number(b.dataset.i), o = preparo.ordem, j = (k + o.length - 1) % o.length, [x] = o.splice(k, 1); o.splice(j, 0, x); desenhar(); },
   primeiro: (b) => { preparo.primeiro = b.dataset.i === '' ? null : Number(b.dataset.i); desenhar(); },
@@ -312,15 +320,10 @@ const ACOES = {
     guarda.por('nomes', JSON.stringify(nomes)); jogadores = nomes.map((n, i) => ({ nome: limparNome(n) || `Jogador ${i + 1}`, online: true }));
     return comecar(jogadores.map((_, i) => i), preparo.primeiro);
   },
-  // Joga de novo com os mesmos lugares e quem estava esperando. Se alguém caiu, volta para a sala, onde dá para ver quem falta.
-  deNovo: () => {
-    lembrar(estado); const o = [...estado.ordem];
-    if (o.some((q) => !jogadores[q]?.online)) return ACOES.paraSala();
-    const novos = jogadores.map((j, i) => (j?.online ? i : -1)).filter((i) => i >= 0 && !o.includes(i));
-    if (novos.length) preparo.mao = null;
-    return comecar([...o, ...novos], null);
-  },
-  paraSala: () => { lembrar(estado); preparo.ordem = [...estado.ordem]; preparo.primeiro = null; return fazer((e) => ({ estado: { fase: 'sala', p: e.p } })); },
+  // Joga de novo: traz as opções da última partida já marcadas, com os mesmos lugares e quem estava esperando.
+  deNovo: () => { lembrar(estado); if (local) nomes = jogadores.map((j) => j.nome); remontando = true; desenhar(); scrollTo(0, 0); },
+  resultado: () => { remontando = false; desenhar(); scrollTo(0, 0); },
+  paraSala: () => { lembrar(estado); return fazer((e) => ({ estado: { fase: 'sala', p: e.p } })); },
   convite: async () => {
     const url = `${location.origin}${location.pathname}#${sala.codigo}`;
     try { if (navigator.share) return void await navigator.share({ title: TITULO, text: `Entre na minha sala do ${TITULO}: ${sala.codigo}`, url }); await navigator.clipboard.writeText(url); avisar('Link copiado'); }

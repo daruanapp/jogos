@@ -33,6 +33,10 @@ Na pasta `testes`: `npm install`, `npx playwright install chromium` e depois `np
 
 `npm run simular` joga centenas de partidas de O Semeador com jogadores automáticos e mostra quem vence, por qual caminho e em quantas rodadas.
 
+## Conversa das salas
+
+`comum/conversa.js` põe o mesmo chat em todos os jogos com sala. As mensagens passam pelo banco só enquanto quem escreveu está conectado: o servidor apaga tudo quando a pessoa sai, fecha a página ou cai. O que já chegou fica na memória das páginas abertas, e nada é gravado no celular. Na noite do JOIO, o chat se recolhe até o dia. `npm run conversa` confere isso nos seis jogos.
+
 ## Créditos
 
 Fontes Rakkas, Changa, Marcellus, Caprasimo, Suez One, Alegreya Sans, Playfair Display e Lato, sob a licença SIL Open Font. Gerador de QR code de Kazuhiko Arase, sob a licença MIT.

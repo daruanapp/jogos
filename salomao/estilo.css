@@ -1,7 +1,7 @@
 @font-face{font-family:Rakkas;src:url(fontes/rakkas.woff2) format("woff2");font-display:swap}
 @font-face{font-family:"Alegreya Sans";src:url(fontes/alegreya-sans-400.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"Alegreya Sans";src:url(fontes/alegreya-sans-700.woff2) format("woff2");font-weight:700;font-display:swap}
-:root{color-scheme:dark;--noite:#43123F;--purpura:#5E2159;--viva:#7A2B73;--fundo:#2A0828;--linho:#FBEBDD;--fosco:#E2BFD3;--ouro:#F0B429;--sobre-ouro:#3A1500;--rosa:#E0588F;
+:root{--cv-fundo:#43123F;--cv-tinta:#FBEBDD;--cv-fraca:#E2BFD3;--cv-campo:#5E2159;--cv-linha:#7A2B73;--cv-forte:#F0B429;--cv-sobre:#3A1500;color-scheme:dark;--noite:#43123F;--purpura:#5E2159;--viva:#7A2B73;--fundo:#2A0828;--linho:#FBEBDD;--fosco:#E2BFD3;--ouro:#F0B429;--sobre-ouro:#3A1500;--rosa:#E0588F;
   --titulo:Rakkas,Georgia,serif;--texto:"Alegreya Sans",system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html{background:var(--noite);-webkit-text-size-adjust:100%}
@@ -36,6 +36,16 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .capa .painel{flex:1;width:100%;max-width:460px;margin:0 auto;padding:4px 20px calc(20px + env(safe-area-inset-bottom));display:grid;gap:14px;align-content:start;text-align:center}
 .capa h1{font-size:clamp(40px,12.4vw,56px);color:var(--linho)}
 .capa .sub{color:var(--fosco);font-size:18px;margin-top:-6px}
+/* contexto da história, na abertura */
+.conto{display:grid;gap:11px;text-align:start;font-size:18px;line-height:1.4;margin-bottom:6px}
+.conto .diz{font-size:16px;color:var(--fosco)}
+.conto .diz+p{font:400 24px/1.2 var(--titulo);text-wrap:balance}
+.conto .ref{font-size:16px;color:var(--fosco)}
+@media (min-width:760px){.capa .cena{position:sticky;top:0}}
+/* conversa da sala */
+.sala,.fim{position:relative}
+.canto{position:absolute;top:calc(8px + env(safe-area-inset-top));right:10px;z-index:4}
+.pergunta{font:400 25px/1.2 var(--titulo);text-align:center;margin-top:4px}
 .sala{min-height:100dvh;max-width:460px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));display:grid;gap:16px;align-content:center;text-align:center}
 .sala h2{font-size:34px}
 .qr{background:var(--linho);border-radius:16px;padding:14px;width:min(68vw,250px);margin:0 auto}
@@ -62,7 +72,8 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .dados b{color:var(--linho)}
 .conta svg{width:22px;height:22px}
 .moeda{display:inline-grid;place-items:center;border-radius:50%;background:var(--ouro);color:var(--sobre-ouro);font-weight:700;width:22px;height:22px;font-size:15px;line-height:1;box-shadow:inset 0 0 0 2px #C98A12}
-.mais{margin-inline-start:auto;flex:none;width:44px;height:44px;border-radius:10px;display:grid;place-items:center}
+.faixa botao-conversa{margin-inline-start:auto}
+.mais{flex:none;width:44px;height:44px;border-radius:10px;display:grid;place-items:center}
 .mais svg{width:24px;height:24px;fill:var(--linho)}
 .ultima{background:var(--purpura);border-radius:10px;padding:7px 12px;font-size:16px;line-height:1.25;min-height:36px;display:flex;align-items:center}
 .ultima.nova{animation:pisca .9s ease-out}
