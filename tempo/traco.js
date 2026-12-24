@@ -109,6 +109,7 @@ export const pao = (x, y, e = 1) => em(x, y, e, el(0, 0, 7, 4, D2) + li('M-3-2L-
 export const cesto = (x, y, e = 1, cheio = '') => em(x, y, e, cheio + p('M-11-8H11L8 3Q0 5-8 3Z', D2) + li('M-10-5H10M-9-1.500H9M-6-8L-4 3M0-8V4M6-8L4 3', D3, 1));
 export const vaso = (x, y, e = 1, cor = V) => em(x, y, e, p('M-7-10H7L5 0H-5Z', cor) + r(-8, -12, 16, 3, cor));
 export const cruz = (x, y, e = 1, cor = D3) => em(x, y, e, r(-2, -40, 4, 40, cor) + r(-13, -32, 26, 4, cor));
+export const coracao = (x, y, e = 1, cor = V) => em(x, y, e, p('M0 10C-14 0-13-11-6-11C-2-11 0-8 0-6C0-8 2-11 6-11C13-11 14 0 0 10Z', cor));
 export const saco = (x, y, e = 1, cor = D2, boca = '') => em(x, y, e, p('M-9 0C-12-8-9-15-5-18H5C9-15 12-8 9 0Z', cor) + p('M3-18H5C9-15 12-8 9 0H3C7-6 6-14 3-18Z', '#0002') + (boca ? el(0, -18, 6, 2.600, boca) : p('M-5-18Q0-15 5-18L7-22Q0-19-7-22Z', cor) + li('M-5-18H5', B, 1.300)));
 export const roda = (x, y, rr, cor = D3) => c(x, y, rr, 'none', `stroke="${cor}" stroke-width="2.600"`) + li([0, 45, 90, 135].map((g) => { const a = (g * Math.PI) / 180; return `M${f(x - rr * Math.cos(a))} ${f(y - rr * Math.sin(a))}L${f(x + rr * Math.cos(a))} ${f(y + rr * Math.sin(a))}`; }).join(''), cor, 1.500) + c(x, y, 1.800, cor);
 export const nota = (x, y, e = 1, cor = G) => em(x, y, e, el(0, 0, 2.600, 2, cor) + li('M2.400-.5V-9Q6-8 6-5', cor, 1.4));
