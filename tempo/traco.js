@@ -26,6 +26,8 @@ export const luz = (x, y, cor = C, op = .35, larg = 26, h = 95) => p(`M${x - 3} 
 /** Raios de luz que saem de um ponto. */
 export const brilho = (x, y, rr, cor = C, op = .5, n = 12) => p(Array.from({ length: n }, (_, i) => { const a = (i * 2 * Math.PI) / n, b = a + Math.PI / n; return `M${x} ${y}L${f(x + rr * Math.cos(a))} ${f(y + rr * Math.sin(a))}L${f(x + rr * Math.cos(b))} ${f(y + rr * Math.sin(b))}Z`; }).join(''), cor, `opacity="${op}"`);
 export const nuvem = (x, y, e, cor = C, op = 1) => em(x, y, e, p('M-20 6A7 7 0 0 1-15-6A10 10 0 0 1 3-9A8 8 0 0 1 16-4A6 6 0 0 1 18 6Z', cor, `opacity="${op}"`));
+/** Nuvem redonda por todos os lados, com o centro em (x, y). */
+export const fofa = (x, y, w, h, cor = C) => [[0, 0, .3, .5], [-.27, .1, .22, .36], [.27, .08, .23, .38], [-.12, -.2, .2, .32], [.14, -.18, .19, .3], [0, .25, .25, .28], [-.4, .15, .1, .2], [.41, .14, .09, .18]].map(([a, b, rx, ry]) => el(x + a * w, y + b * h, rx * w, ry * h, cor)).join('');
 /** Nuvens carregadas no alto do quadro, com a borda de baixo ondulada. */
 export const tempestade = (y, cor = '#3A4262') => p(`M0 0H120V${y}a9 7 0 0 1-17 2a12 9 0 0 1-23 1a10 7 0 0 1-19 0a13 9 0 0 1-25-1a10 8 0 0 1-19 0a9 7 0 0 1-17-2Z`, cor);
 export const agua = (y, cor = L, cr = L3) => r(0, y, 120, 90 - y, cor) + ondas(y + 5, cr);
