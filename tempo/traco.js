@@ -145,6 +145,8 @@ export const barco = (x, y, e = 1, o = {}) => em(x, y, e, (o.vela === 0 ? '' : l
 
 // ---------- plantas e pedras ----------
 export const palmeira = (x, y, e = 1) => em(x, y, e, li('M0 0C-2-12 1-24 4-34', D3, 3) + li('M4-34C-4-42-12-38-15-31M4-34C0-45-8-46-13-43M4-34C8-46 15-45 19-41M4-34C12-41 20-36 22-29M4-34C8-32 11-28 11-23M4-34C0-31-2-27-3-23', O, 3) + c(3, -31.500, 1.600, V2) + c(6.500, -32, 1.600, V2));
+/** Um ramo de palmeira, seguro pela ponta de baixo. */
+export const ramo = (x, y, e = 1, g = 0, cor = O) => em(x, y, e, p('M0 2C-9-6-11-20-3-32C5-22 7-8 0 2Z', cor) + li('M0 6V-28M-1-4L-7-11M-1-11L-8-18M-1-18L-6-25M0-4L5-10M0-11L5-17M-1-18L3-23', O2, 1.100), g);
 export const arvore = (x, y, e = 1, cor = O, tr = D3) => em(x, y, e, li('M0 0V-18M0-12L-7-21M0-14L7-22', tr, 4) + p('M-18-22A9 9 0 0 1-13-37A11 11 0 0 1 6-43A10 10 0 0 1 19-30A8 8 0 0 1 14-18C4-14-10-15-18-22Z', cor) + p('M6-43A10 10 0 0 1 19-30A8 8 0 0 1 14-18Q6-15-2-16C8-22 11-32 6-43Z', '#0002'));
 export const arbusto = (x, y, e = 1, cor = O) => em(x, y, e, p('M-12 0A6 6 0 0 1-10-9A7 7 0 0 1 2-12A7 7 0 0 1 12-6A5 5 0 0 1 11 0Z', cor));
 export const junco = (x, y, h = 20, cor = O2) => li(`M${x} ${y}C${x - 1} ${y - h * .5} ${x + 1} ${y - h * .7} ${x + 2} ${y - h}`, cor, 1.800) + el(x + 2, y - h - 2, 1.500, 4, D3);
