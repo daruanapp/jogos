@@ -11,13 +11,14 @@ Jogos de mesa com histórias da Bíblia, para jogar com os celulares do grupo.
 | Chibolete | 3 a 12 | um para todos ou um para cada |
 | JOIO | 5 a 15, mais o narrador | só o do narrador ou um para cada |
 | Tudo Tem Seu Tempo | 2 a 8 | um para todos ou um para cada |
+| O Semeador | 2 a 6 | um para cada |
 
 ## Pastas
 
 - `index.html`: menu com a lista de jogos.
 - `comum/`: o que todos os jogos usam. `salas.js` cuida das salas (abrir, entrar, reconectar, segredos de cada jogador), `qrcode.js` desenha o QR code e `firebase-config.js` aponta para o projeto Firebase.
 - `firebase/regras.json`: regras de acesso do Realtime Database. Se mudar, precisa ser colada de novo no console do Firebase.
-- `salomao/`, `babeles/`, `chibolete/`, `joio/`, `tempo/`: um jogo por pasta. Em `tempo/eventos.js` ficam as 240 cartas da linha do tempo. As ilustrações delas estão em `tempo/ilustracoes.js`, montadas com as peças de `tempo/traco.js`.
+- `salomao/`, `babeles/`, `chibolete/`, `joio/`, `tempo/`, `semeador/`: um jogo por pasta. Em `tempo/eventos.js` ficam as 240 cartas da linha do tempo. As ilustrações delas estão em `tempo/ilustracoes.js`, montadas com as peças de `tempo/traco.js`, que a capa de O Semeador também usa.
 - `testes/`: partidas automáticas entre celulares simulados.
 
 ## Criar um jogo novo
@@ -28,8 +29,10 @@ Jogos de mesa com histórias da Bíblia, para jogar com os celulares do grupo.
 
 ## Testes
 
-Na pasta `testes`: `npm install`, `npx playwright install chromium` e depois `npm run regras`, `npm run salomao`, `npm run babeles`, `npm run chibolete`, `npm run joio`, `npm run tempo` ou `npm run menu`.
+Na pasta `testes`: `npm install`, `npx playwright install chromium` e depois `npm run regras`, `npm run salomao`, `npm run babeles`, `npm run chibolete`, `npm run joio`, `npm run tempo`, `npm run semeador` ou `npm run menu`.
+
+`npm run simular` joga centenas de partidas de O Semeador com jogadores automáticos e mostra quem vence, por qual caminho e em quantas rodadas.
 
 ## Créditos
 
-Fontes Rakkas, Changa, Marcellus, Suez One, Alegreya Sans, Playfair Display e Lato, sob a licença SIL Open Font. Gerador de QR code de Kazuhiko Arase, sob a licença MIT.
+Fontes Rakkas, Changa, Marcellus, Caprasimo, Suez One, Alegreya Sans, Playfair Display e Lato, sob a licença SIL Open Font. Gerador de QR code de Kazuhiko Arase, sob a licença MIT.
