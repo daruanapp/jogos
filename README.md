@@ -13,13 +13,15 @@ Jogos de mesa com histórias da Bíblia, para jogar com os celulares do grupo.
 | Tudo Tem Seu Tempo | 2 a 8 | um para todos ou um para cada |
 | O Semeador | 2 a 5 | um para cada |
 | Por Acenos | 4 a 12, em duplas | um para todos |
+| O Sonho do Rei | 3 a 14, juntos ou em dois grupos | um para cada |
 
 ## Pastas
 
 - `index.html`: menu com a lista de jogos.
 - `comum/`: o que todos os jogos usam. `salas.js` cuida das salas (abrir, entrar, reconectar, segredos de cada jogador), `qrcode.js` desenha o QR code e `firebase-config.js` aponta para o projeto Firebase.
 - `firebase/regras.json`: regras de acesso do Realtime Database. Se mudar, precisa ser colada de novo no console do Firebase.
-- `salomao/`, `babeles/`, `chibolete/`, `joio/`, `tempo/`, `semeador/`, `acenos/`: um jogo por pasta. Em `tempo/eventos.js` ficam as 240 cartas da linha do tempo. As ilustrações delas estão em `tempo/ilustracoes.js`, montadas com as peças de `tempo/traco.js`, que as capas de O Semeador e Por Acenos também usam. Em `acenos/palavras.js` ficam as 300 palavras de Por Acenos.
+- `salomao/`, `babeles/`, `chibolete/`, `joio/`, `tempo/`, `semeador/`, `acenos/`, `sonho/`: um jogo por pasta. Em `tempo/eventos.js` ficam as 240 cartas da linha do tempo. As ilustrações delas estão em `tempo/ilustracoes.js`, montadas com as peças de `tempo/traco.js`, que as capas de O Semeador e Por Acenos também usam. Em `acenos/palavras.js` ficam as 300 palavras de Por Acenos.
+- O Sonho do Rei usa as palavras curtas de `acenos/palavras.js`. `sonho/texto.js` compara dicas e palpites, e `sonho/regras.js` conduz a partida.
 - No JOIO sem narrador, `joio/js/piloto.js` conduz a partida no celular de quem abriu a sala (ordem das chamadas, mentiras, votação) e `joio/js/voz.js` fala com a voz do aparelho.
 - `testes/`: partidas automáticas entre celulares simulados.
 
@@ -31,7 +33,7 @@ Jogos de mesa com histórias da Bíblia, para jogar com os celulares do grupo.
 
 ## Testes
 
-Na pasta `testes`: `npm install`, `npx playwright install chromium` e depois `npm run regras`, `npm run salomao`, `npm run babeles`, `npm run chibolete`, `npm run joio`, `npm run tempo`, `npm run semeador`, `npm run acenos` ou `npm run menu`.
+Na pasta `testes`: `npm install`, `npx playwright install chromium` e depois `npm run regras`, `npm run salomao`, `npm run babeles`, `npm run chibolete`, `npm run joio`, `npm run tempo`, `npm run semeador`, `npm run acenos`, `npm run sonho` ou `npm run menu`.
 
 `npm run simular` joga centenas de partidas de O Semeador com jogadores automáticos e mostra quem vence, por qual caminho e em quantas rodadas.
 
@@ -41,4 +43,4 @@ Na pasta `testes`: `npm install`, `npx playwright install chromium` e depois `np
 
 ## Créditos
 
-Fontes Rakkas, Changa, Marcellus, Caprasimo, Bagel Fat One, Suez One, Alegreya Sans, Playfair Display e Lato, sob a licença SIL Open Font. Gerador de QR code de Kazuhiko Arase, sob a licença MIT.
+Fontes Rakkas, Changa, Marcellus, Caprasimo, Bagel Fat One, Suez One, Inknut Antiqua, Barlow, Alegreya Sans, Playfair Display e Lato, sob a licença SIL Open Font. Gerador de QR code de Kazuhiko Arase, sob a licença MIT.

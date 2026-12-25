@@ -1,4 +1,4 @@
-// A conversa das salas, nos seis jogos: chega a todos, não vira HTML, não atrapalha o jogo e não fica no banco.
+// A conversa das salas, nos jogos com sala: chega a todos, não vira HTML, não atrapalha o jogo e não fica no banco.
 import fs from 'node:fs'; fs.mkdirSync('fotos', { recursive: true }); import { montar } from './apoio.mjs';
 const so = process.argv[2]; let falhas = 0; const ok = (c, t) => { if (!c) falhas++; console.log((c ? 'ok  ' : 'FALHOU ') + t); }, pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 const JOGOS = {
@@ -6,6 +6,7 @@ const JOGOS = {
   babeles: { n: 3, comecar: async (ps) => { await ps[0].click('[data-a=comecar]'); await Promise.all(ps.map((p) => p.waitForSelector('.mesa'))); } },
   tempo: { n: 2, antes: '[data-a=comSala]', comecar: async (ps) => { await ps[0].click('[data-a=comecar]'); await Promise.all(ps.map((p) => p.waitForSelector('.mesa'))); } },
   semeador: { n: 3, comecar: async (ps) => { await ps[0].click('[data-a=comecar]'); await Promise.all(ps.map((p) => p.waitForSelector('.mesa'))); } },
+  sonho: { n: 3, comecar: async (ps) => { await ps[0].waitForSelector('[data-a=comecar]:not([disabled])'); await ps[0].click('[data-a=comecar]'); await Promise.all(ps.map((p) => p.waitForSelector('.mesa'))); } },
   chibolete: { n: 3, antes: '[data-a=sala]', nome: '#s-nome', abrir: '#s-ok', aceitar: '#s-ok', cod: '.codigo', comecar: async (ps) => { await ps[0].click('[data-s=comecar]'); await Promise.all(ps.map((p) => p.waitForSelector('#s-rolo'))); } },
   joio: { n: 6, antes: '[data-a=sala]', nome: '#s-nome', abrir: '[data-j=abrir]', aceitar: '[data-j=entrar]', cod: '.s-codigo', comecar: async (ps) => { await ps[0].waitForSelector('[data-j=comp]'); await ps[0].click('[data-j=comp]'); await ps[0].click('[data-j=distribuir]'); await Promise.all(ps.slice(1).map((p) => p.waitForSelector('.p-carta'))); } },
 };
