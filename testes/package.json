@@ -2,7 +2,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "regras": "node --test regras.test.mjs regras-banco.test.mjs fim-de-rodada.test.mjs babeles.test.mjs tempo.test.mjs semeador.test.mjs acenos.test.mjs joio-piloto.test.mjs sonho.test.mjs",
+    "regras": "node --test regras.test.mjs regras-banco.test.mjs fim-de-rodada.test.mjs babeles.test.mjs tempo.test.mjs semeador.test.mjs acenos.test.mjs joio-piloto.test.mjs sonho.test.mjs sabios.test.mjs",
     "salomao": "node fim-de-rodada.mjs && node salomao.mjs",
     "babeles": "node babeles.mjs 3 sem x 2 && node babeles.mjs 5 conf",
     "chibolete": "node chibolete.mjs",
@@ -11,6 +11,7 @@
     "semeador": "node semeador.mjs 3 x 2 && node semeador.mjs 5",
     "acenos": "node acenos.mjs 2 2 && node acenos.mjs 6",
     "sonho": "node sonho.mjs 5 && node sonho.mjs 3 && node sonho.mjs 8 duelo && node sonho-queda.mjs",
+    "sabios": "node sabios.mjs 8 && node sabios.mjs 5 8 x empate && node sabios.mjs 12 && node sabios-queda.mjs",
     "simular": "node semeador-simulacao.mjs",
     "conversa": "node conversa.mjs",
     "menu": "node menu.mjs"
