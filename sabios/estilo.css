@@ -64,18 +64,12 @@ input:focus{outline:3px solid var(--ouro)}
 .mesa{min-height:100dvh;max-width:520px;margin:0 auto;padding:calc(8px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
 .topo{display:grid;grid-template-columns:minmax(max-content,1fr) auto minmax(44px,1fr);align-items:center;gap:8px;min-height:44px}
 .topo .menu{min-height:44px;padding:0 12px;border-radius:4px;box-shadow:inset 0 0 0 2px var(--linha);font-weight:700;font-size:16px;justify-self:start;white-space:nowrap}
-.topo .rod{font-weight:700;font-size:17px}
 .topo botao-conversa{justify-self:end}
-/* o mural: um tijolo por pedaço do sonho */
-.mural{display:grid;gap:6px;background:var(--fundo);border-radius:4px;padding:8px 10px}
-.fila{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:8px;color:var(--eq)}
-.fila b{font-size:16px;line-height:1}
-.fila ol{list-style:none;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}
-.fila li{height:30px;border-radius:3px;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--eq) 55%,transparent);display:grid;place-items:center}
-.fila li.on{background:var(--eq);color:var(--tinta);box-shadow:inset 0 -3px 0 rgba(14,44,105,.28)}
-.fila li.novo{animation:assenta .45s cubic-bezier(.3,1.5,.5,1) backwards}
+.pontos{display:flex;gap:6px}
+.pontos span{background:var(--eq);color:var(--tinta);border-radius:3px;padding:5px 10px 8px;font:700 20px/1 var(--texto);box-shadow:inset 0 -3px 0 rgba(14,44,105,.28)}
+.pontos small{font:700 15px/1 var(--texto)}
 .marca{width:20px;height:20px;flex:none}
-@keyframes assenta{from{transform:translateY(-26px);opacity:0}}
+@keyframes assenta{from{transform:translateY(-14px);opacity:0}}
 [data-v]:empty{display:none}
 .corpo{flex:1;display:flex;flex-direction:column;gap:14px}
 .meio{flex:1;display:grid;align-content:center;justify-items:center;gap:14px;text-align:center}
@@ -89,34 +83,40 @@ input:focus{outline:3px solid var(--ouro)}
 .modo .glifo{width:72px;height:72px;grid-row:span 2}
 .modo h2{font-size:34px;align-self:end;line-height:1}
 .modo small{font-size:16px;color:var(--fosco);align-self:start}
+.vez{text-align:center;color:var(--eq);font-size:27px}
+.placar{background:var(--fundo);border-radius:4px;padding:10px 14px;font-weight:700;text-align:center;line-height:1.3;text-wrap:balance}
+.cuidado{border-radius:4px;background:#fff;color:var(--tinta);padding:9px 13px;font-weight:700;line-height:1.3}
 .regra{display:grid;gap:8px;line-height:1.35}
 .regra p b{color:var(--eq)}
 /* a palavra: placa branca, só no celular de quem comunica */
 .placa{background:#fff;color:var(--tinta);border-radius:4px;padding:16px 18px 20px;text-align:center;box-shadow:inset 0 -8px 0 var(--eq)}
 .placa small{display:block;font-size:16px;line-height:1.3}
 .placa strong{display:block;font:800 clamp(33px,10.500vw,46px)/1 var(--titulo);text-wrap:balance;overflow-wrap:break-word;margin-top:4px}
-.minha{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
-.minha .bt{width:auto;padding-inline:20px}
-.ver{min-height:60px;border-radius:4px;background:var(--fundo);box-shadow:inset 0 0 0 2px var(--linha);padding:8px 14px;text-align:center;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;line-height:1.2;touch-action:pan-y}
-.ver.aberta{background:#fff;color:var(--tinta);box-shadow:none;font:800 25px/1.05 var(--titulo)}
-.alvo{display:grid;gap:8px}
-.alvo h3{font:700 17px/1.2 var(--texto)}
-.pecas{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px}
-.pecas li{display:flex;align-items:center;gap:7px;min-height:38px;padding:4px 11px 4px 9px;border-radius:3px;box-shadow:inset 0 0 0 2px var(--linha);line-height:1.15}
-.pecas li.on{background:var(--eq);color:var(--tinta);font-weight:700;box-shadow:none}
+/* a palavra em segredo aparece em cima, longe do dedo que segura embaixo */
+.cofre{border-radius:4px;overflow:hidden;background:var(--fundo);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.visor{min-height:104px;display:grid;place-items:center;padding:10px 14px;text-align:center;color:var(--fosco)}
+.ver{width:100%;min-height:76px;font-weight:700;font-size:19px;border-top:2px dashed var(--linha);touch-action:pan-y}
+.cofre.aberta .visor{background:#fff;color:var(--tinta);font:800 clamp(33px,10.500vw,46px)/1 var(--titulo);text-wrap:balance}
+.cofre.aberta .ver{background:var(--eq);color:var(--tinta);border-top-color:transparent}
+[data-v=minhas]{display:grid;gap:8px}
 /* o tempo */
 .tempo{display:grid;gap:6px;text-align:center}
-.tempo b{font:800 84px/.86 var(--titulo);font-variant-numeric:lining-nums tabular-nums}
+.tempo b{font:800 76px/.86 var(--titulo);font-variant-numeric:lining-nums tabular-nums}
 .tempo i{height:12px;border-radius:3px;background:var(--fundo);overflow:hidden;display:block}
 .tempo i::before{content:"";display:block;height:100%;background:var(--eq);transform-origin:0 50%;transform:scaleX(var(--v,1))}
 .tempo.zero b{color:var(--erro)}
 /* resultado da rodada e sonhos */
 .res{background:var(--fundo);border-radius:4px;padding:12px 14px 14px;display:grid;gap:10px;border-top:10px solid var(--eq)}
 .res h3{color:var(--eq);font-size:26px}
-.res .pecas li{font-weight:700}
 .sonho{font-size:21px;line-height:1.95;text-wrap:pretty}
 .sonho mark{background:var(--eq);color:var(--tinta);font-weight:700;border-radius:3px;padding:3px 8px 5px;-webkit-box-decoration-break:clone;box-decoration-break:clone;box-shadow:inset 0 -3px 0 rgba(14,44,105,.28)}
 .sonho mark.falta{background:none;color:#fff;box-shadow:inset 0 0 0 2px var(--eq)}
+.vaga{display:inline-flex;align-items:center;gap:5px;border-radius:3px;box-shadow:inset 0 0 0 2px var(--linha);padding:1px 8px 2px 6px;line-height:1.3;color:var(--fosco);white-space:nowrap;vertical-align:baseline}
+.vaga .marca{width:16px;height:16px}
+.res.curto{padding:9px 12px 11px;gap:4px;border-top-width:6px}
+.res.curto h3{font:700 16px/1.2 var(--texto)}
+.res.curto .sonho{font-size:17px;line-height:1.72}
+.res.curto mark{padding:1px 7px 3px}
 .legenda{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--fosco);font-size:16px}
 .legenda i{width:26px;height:18px;border-radius:3px;box-shadow:inset 0 0 0 2px #fff;flex:none}
 .fim{position:relative;min-height:100dvh;max-width:520px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom));display:grid;gap:14px;align-content:start;text-align:center}
@@ -130,7 +130,9 @@ dialog::backdrop{background:rgba(5,16,42,.7)}
 .dentro h2{font-size:30px}.dentro h3{font-size:23px;margin-top:4px;color:var(--ouro)}
 .dentro ul{padding-inline-start:20px;display:grid;gap:6px}
 .dentro dl{margin:0;display:grid;gap:9px}.dentro dt{font-weight:700}.dentro dd{margin:0;line-height:1.35}
-@media (max-width:350px){body{font-size:16px}.modo{grid-template-columns:58px minmax(0,1fr)}.modo .glifo{width:58px;height:58px}.modo h2{font-size:29px}.tempo b{font-size:70px}.grupo{padding:8px}.grupo h3{font-size:22px}.sonho{font-size:19px}.fila{grid-template-columns:66px minmax(0,1fr)}.minha .bt{padding-inline:14px}}
-@media (max-height:640px){.modo .glifo{width:54px;height:54px}.modo{grid-template-columns:54px minmax(0,1fr)}.tempo b{font-size:64px}.corpo{gap:11px}}
+@media (max-width:350px){body{font-size:16px}.modo{grid-template-columns:58px minmax(0,1fr)}.modo .glifo{width:58px;height:58px}.modo h2{font-size:29px}.tempo b{font-size:70px}.grupo{padding:8px}.grupo h3{font-size:22px}.sonho{font-size:19px}}
+/* em tela baixa, quem comunica vê primeiro o tempo e a palavra, e a frase vem depois */
+@media (max-height:700px){.mesa.sabio .corpo{display:contents}.mesa.sabio>.topo{order:0}.sabio .modo,.sabio .tempo{order:1}.sabio .placa{order:2}.mesa.sabio>.res{order:3}.sabio .regra,.sabio [data-v=jogo],.sabio .corpo>p{order:4}.sabio .bt.texto{order:5}.sabio .pe{order:6}body:not(.contagem) .sabio .tempo:not(.zero) span{display:none}.bt.grande{min-height:64px}}
+@media (max-height:640px){.visor{min-height:88px}.ver{min-height:64px}.modo .glifo{width:54px;height:54px}.modo{grid-template-columns:54px minmax(0,1fr)}.tempo b{font-size:64px}.corpo{gap:11px}}
 @media (min-width:760px){.capa .cena{position:sticky;top:0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

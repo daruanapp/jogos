@@ -15,7 +15,7 @@ const guarda = {
 };
 
 let conexao = null, sala = null, jogadores = [], estado = null, conectado = false, ocupado = false, ultimaTela = '', qualTela = '', fila = Promise.resolve();
-const palavras = new Map();   // 'pilha/indice' -> valor: as palavras deste celular e, no fim, o sonho inteiro
+const palavras = new Map();   // 'pilha/indice' -> valor: as palavras deste celular e, no fim, as que ninguém descobriu
 
 const salas = () => (conexao ||= conectar({ config: firebaseConfig, jogo: 'sabios', lugares: R.LUGARES }).catch((e) => { conexao = null; throw e; }));
 let tAviso;
@@ -34,14 +34,29 @@ const equipe = (t) => `equipe ${R.EQUIPES[t]}`;
 const texto = (id) => esc(R.fragmento(id)?.texto || '…');
 const palavraDa = (i) => palavras.get(R.lugarDaPalavra(estado, i).join('/'));
 
-// ---------- som: um gongo curto quando o tempo acaba ----------
+// ---------- som: um alarme quando o tempo acaba ----------
+// O navegador só deixa tocar depois de um toque na tela, e o iPhone só conta o toque quando o dedo sai.
 let audio = null;
-addEventListener('pointerdown', () => { try { audio ||= new AudioContext(); if (audio.state === 'suspended') audio.resume(); } catch { /* sem som */ } }, { passive: true });
-function gongo() {
-  vibrar([180, 80, 180]);
-  if (!audio || audio.state !== 'running') return;
-  const t = audio.currentTime;
-  for (const [f, v] of [[196, 0.32], [294, 0.16], [523, 0.07]]) { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.5); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 1.6); }
+function liberarSom() {
+  try {
+    if (!audio) { audio = new (window.AudioContext || window.webkitAudioContext)(); const n = audio.createBufferSource(); n.buffer = audio.createBuffer(1, 1, 22050); n.connect(audio.destination); n.start(); }
+    if (audio.state !== 'running') audio.resume().catch(() => {});
+  } catch { /* aparelho sem som */ }
+}
+for (const t of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, liberarSom, { passive: true, capture: true });
+/** Três toques agudos, na faixa que o alto-falante do celular toca bem, com o último mais longo. */
+function alarme() {
+  vibrar([250, 100, 250, 100, 600]);
+  if (!audio) return;
+  const tocar = () => {
+    const t0 = audio.currentTime + 0.02, saida = audio.createDynamicsCompressor(); saida.connect(audio.destination);
+    for (const [ini, dura] of [[0, 0.2], [0.3, 0.2], [0.6, 0.75]]) for (const [f, v, forma] of [[1047, 0.5, 'square'], [1568, 0.35, 'triangle']]) {
+      const o = audio.createOscillator(), g = audio.createGain(), a = t0 + ini; o.type = forma; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, a); g.gain.exponentialRampToValueAtTime(v, a + 0.012); g.gain.setValueAtTime(v, a + dura * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, a + dura);
+      o.connect(g).connect(saida); o.start(a); o.stop(a + dura + 0.02);
+    }
+  };
+  if (audio.state === 'running') tocar(); else audio.resume().then(tocar).catch(() => {});
 }
 
 // ---------- abertura ----------
@@ -113,14 +128,14 @@ async function sairDaSala(liberar) {
 
 // ---------- chegada de novidades ----------
 /**
- * Busca os segredos que este celular já pode ler: as próprias palavras durante a partida, e o sonho inteiro no fim.
+ * Busca os segredos que este celular já pode ler: as próprias palavras durante a partida, e o que faltou dos sonhos no fim.
  * Corre ao lado da tela, sem segurar as novidades: se duas pessoas jogam juntas, este celular pode ter visto por um instante
  * uma jogada que o banco recusou, e aí a leitura também é recusada.
  */
 const aLer = (e) => {
   const c = e?.cartas?.map((x, i) => [x, i]) || [];
   const l = e?.fase === 'jogo' ? c.filter(([x]) => x.l === eu() && R.valendo(x)).map(([, i]) => R.lugarDaPalavra(e, i))
-    : e?.fase === 'fim' ? [[`e${e.p}`, 0], ...c.filter(([x]) => !x.x && !x.w).map(([, i]) => R.lugarDaPalavra(e, i))] : [];
+    : e?.fase === 'fim' ? c.filter(([x]) => !x.x && !x.w).map(([, i]) => R.lugarDaPalavra(e, i)) : [];
   return l.filter(([p, i]) => !palavras.has(`${p}/${i}`));
 };
 let tBuscar = 0;
@@ -136,8 +151,8 @@ function atualizar({ jogadores: js, estado: e, conectado: c }) {
   const antes = estado; jogadores = js; conectado = c; document.body.dataset.rede = c ? 'ok' : 'fora';
   if (e?.fase !== antes?.fase || (e?.passo !== antes?.passo && $('[data-a=quebreiMesmo]', janela))) janela.close();
   if (antes?.passo === 'correndo' && e?.fase === 'fim') vibrar([120, 60, 240]);
-  if (antes?.passo !== 'escolher' && e?.passo === 'escolher') vibrar();
-  estado = e; pausarConversa(e?.fase === 'jogo' && ['correndo', 'pistas', 'chutes'].includes(e.passo));
+  if (e?.passo === 'escolher' && e.t === R.equipeDe(e, eu()) && (antes?.passo !== 'escolher' || antes.t !== e.t)) vibrar(); // chegou a vez da minha equipe
+  estado = e; pausarConversa(e?.fase === 'jogo' && ['correndo', 'pistas'].includes(e.passo));
   desenhar(); andarTempo(); conduzir(); buscarPalavras(); document.body.dataset.passo = e ? `${e.fase}.${e.passo || ''}.${e.rod ?? ''}` : 'sala';
 }
 /** Publica uma jogada. Se a mesa mudou no meio do caminho, refaz sobre a mesa nova. */
@@ -148,8 +163,8 @@ async function fazer(fn) {
   catch (e) { avisar(mensagem(e)); if (!(e instanceof R.JogadaInvalida) && !e?.tipo) console.error(e); return false; }
   finally { ocupado = false; }
 }
-/** Uma jogada que só vale na rodada que está na tela. */
-const naRodada = (fn) => { const k = R.chaveDaRodada(estado), passo = estado.passo; return fazer((e) => (e?.fase === 'jogo' && R.chaveDaRodada(e) === k && e.passo === passo ? fn(e) : null)); };
+/** Uma jogada que só vale na vez que está na tela. */
+const naRodada = (fn) => { const k = R.chaveDaRodada(estado), { passo, t } = estado; return fazer((e) => (e?.fase === 'jogo' && R.chaveDaRodada(e) === k && e.passo === passo && e.t === t ? fn(e) : null)); };
 
 // ---------- o tempo ----------
 // Qualquer celular pode encerrar a rodada. O primeiro da lista age na hora; os outros só se ele não agir.
@@ -160,7 +175,7 @@ function conduzir() {
   const e = estado, vez = Math.max(0, gente().indexOf(eu())), espera = e.ate + R.FOLGA + 60 + vez * 1200 - sala.agora();
   tConduzir = setTimeout(async () => {
     if (!sala) return;
-    try { await sala.mudar((x) => (x?.p === e.p && x.rod === e.rod ? R.encerrarTempo(x, sala.agora()) : null)); } catch (x) { if (!x?.tipo) console.error(x); }
+    try { await sala.mudar((x) => (x?.p === e.p && x.rod === e.rod && x.t === e.t ? R.encerrarTempo(x, sala.agora()) : null)); } catch (x) { if (!x?.tipo) console.error(x); }
     if (sala) tConduzir = setTimeout(conduzir, 900);
   }, Math.max(0, espera));
 }
@@ -171,12 +186,12 @@ function andarTempo() {
     const s = Math.max(0, Math.ceil(resta / 1000)), t = falta > 0 ? String(Math.min(3, Math.ceil(falta / 1000))) : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     const b = $('b', c), p = $('span', c), q = falta > 0 ? 'Preparem-se' : resta > 0 ? 'Valendo!' : 'Tempo esgotado';
     if (b.textContent !== t) b.textContent = t; if (p.textContent !== q) p.textContent = q;
-    c.classList.toggle('zero', resta <= 0); $('i', c).style.setProperty('--v', falta > 0 ? 1 : Math.max(0, resta / (R.SEGUNDOS * 1000)));
+    c.classList.toggle('zero', resta <= 0); $('i', c).style.setProperty('--v', falta > 0 ? 1 : Math.max(0, resta / (e.ate - e.ini)));
     document.body.classList.toggle('contagem', falta > 0); for (const x of tela.querySelectorAll('[data-a=acertaram]')) x.disabled = falta > 0;
   }
-  const k = R.chaveDaRodada(e); if (resta <= 0 && resta > -4000 && soou !== k) { soou = k; gongo(); }
+  const k = `${R.chaveDaRodada(e)}.${e.t}`; if (resta <= 0 && resta > -4000 && soou !== k) { soou = k; alarme(); }
 }
-setInterval(andarTempo, 200);
+setInterval(andarTempo, 100);
 
 // ---------- desenho ----------
 const posto = new WeakMap(); // o que foi posto em cada pedaço, para não mexer no que a pessoa está segurando
@@ -196,85 +211,87 @@ function desenhar() {
   const e = estado;
   if (!e || e.fase === 'sala') return mostrarSala();
   if (e.fase === 'fim') return mostrarFim();
-  const k = R.chaveDaRodada(e), t = minhaEquipe();
+  const k = `${R.chaveDaRodada(e)}.${e.t}`, t = minhaEquipe(), i = e.vez;
   if (e.passo === 'resumo') return mesa(`resumo.${k}`, resumo());
-  if (t < 0) return mesa(`visita.${k}.${e.passo}`, visita());
-  const i = e.vez[t], minha = i !== null && e.cartas[i].l === eu();
+  if (t !== e.t) return mesa(`assiste.${k}.${e.passo}`, assiste(t));
+  const minha = i !== null && e.cartas[i].l === eu();
   if (minha && !palavraDa(i)) return mesa(`busca.${k}`, '<div class="meio"><p class="diz1">Buscando sua palavra</p></div>');
-  if (e.passo === 'escolher') return minha ? mesa(`vou.${k}`, vou(t, i)) : i === null ? mesa(`escolher.${k}`, escolher(t)) : mesa(`alguem.${k}.${i}`, alguemVai(t, i));
-  if (e.passo === 'correndo') return e.parou[t] ? mesa(`parou.${k}`, parou(t)) : minha ? mesa(`comunica.${k}.${i}`, comunica(t, i)) : i === null ? mesa(`quem.${k}.${e.fez[t].length}`, quemVai(t)) : mesa(`adivinha.${k}.${i}`, adivinha(t, i));
-  return minha ? mesa(`pistas.${k}.${e.passo}`, pistasSabio(t, i)) : mesa(`pistasEq.${k}.${e.passo}`, pistasEquipe(t, i));
+  if (e.passo === 'escolher') return minha ? mesa(`vou.${k}`, vou(i)) : i === null ? mesa(`escolher.${k}`, escolher(t)) : mesa(`alguem.${k}.${i}`, alguemVai(t, i));
+  if (e.passo === 'correndo') return minha ? mesa(`comunica.${k}.${i}`, comunica(i)) : i === null ? mesa(`quem.${k}.${e.fez[t].length}`, quemVai(t)) : mesa(`adivinha.${k}.${i}`, adivinha(t, i));
+  return minha ? mesa(`pistas.${k}`, pistasSabio(i)) : mesa(`pistasEq.${k}`, pistasEquipe(t, i));
 }
-/** O mural: um tijolo por pedaço do sonho, com a marca da categoria nos que já foram descobertos. */
-function mural() {
-  const e = estado;
-  return [0, 1].map((t) => { const l = R.achadas(e, t); return `<div class="fila e${t}"><b>${R.EQUIPES[t]}</b><ol aria-label="Equipe ${R.EQUIPES[t]}: ${l.length} de ${e.n} pedaços">${Array.from({ length: e.n }, (_, k) => { const c = l[k]; return c ? `<li class="on ${e.fez?.[t].includes(c.i) ? 'novo' : ''}">${marca(R.fragmento(c.w).cat)}</li>` : '<li></li>'; }).join('')}</ol></div>`; }).join('');
-}
+/** O placar: quantos pedaços do sonho cada equipe já descobriu. */
+const placarTopo = () => [0, 1].map((t) => { const n = R.achadas(estado, t).length; return `<span class="e${t}" aria-label="Equipe ${R.EQUIPES[t]}: ${n} de ${estado.n} pedaços">${n}<small>/${estado.n}</small></span>`; }).join('');
+/** Toda tela da partida tem, no alto, a frase do sonho da equipe que está jogando. No resumo, as duas frases vêm no corpo. */
 function mesa(qual, corpo) {
   const e = estado, t = minhaEquipe();
   document.title = 'Sábios da Babilônia';
-  por(qual, `<div class="mesa ${t >= 0 ? `e${t}` : ''}"><div class="topo"><button type="button" class="menu" data-a="menu" aria-label="Sala ${sala.codigo}, abrir o menu">Sala ${sala.codigo}</button><span class="rod">${e.empate ? 'Desempate' : `Rodada ${e.rod}`}</span><botao-conversa></botao-conversa></div><div class="mural" data-v="mural">${mural()}</div><div class="corpo">${corpo}</div></div>`);
+  por(qual, `<div class="mesa ${t >= 0 ? `e${t}` : ''} ${/^(vou|comunica|pistas)\./.test(qual) ? 'sabio' : ''}"><div class="topo"><button type="button" class="menu" data-a="menu" aria-label="Sala ${sala.codigo}, abrir o menu">Sala ${sala.codigo}</button><div class="pontos" data-v="placar">${placarTopo()}</div><botao-conversa></botao-conversa></div>${e.passo === 'resumo' ? '' : sonhoDe(e.t, `O sonho da ${e.t === t ? 'sua equipe' : equipe(e.t)}`)}<div class="corpo">${corpo}</div></div>`);
 }
-const cabeca = () => { const m = R.modalidade(estado.mod); return `<div class="modo">${glifo(m.id)}<h2>${m.nome}</h2><small>${m.nivel === 'Expert' ? 'Expert, sem tempo' : m.nivel}</small></div>`; };
-const relogio = () => '<div class="tempo" role="timer"><span>Preparem-se</span><b>3</b><i></i></div>';
+const cabeca = () => { const m = R.modalidade(estado.mod); return `<div class="modo">${glifo(m.id)}<h2>${m.nome}</h2><small>${m.nivel}, ${m.id === 'pistas' ? 'sem tempo' : `${R.segundosDe(m.id)} segundos`}</small></div>`; };
+const relogio = () => `<div class="tempo e${estado.t}" role="timer"><span>Preparem-se</span><b>3</b><i></i></div>`;
 const placa = (i, rotulo = 'Sua palavra') => { const f = R.fragmento(palavraDa(i)); return `<div class="placa"><small>${rotulo}: ${R.categoria(f.cat).um}</small><strong>${esc(f.texto)}</strong></div>`; };
-const pecas = (l) => `<ul class="pecas">${l.map(({ cat, w }) => `<li class="${w ? 'on' : ''}">${marca(cat)}<span>${w ? texto(w) : R.categoria(cat).nome}</span></li>`).join('')}</ul>`;
-const alvo = (t) => `<div class="alvo" data-v="alvo"><h3>${estado.empate ? 'O sonho está completo. Agora vale a palavra de desempate.' : 'Pedaços do sonho da sua equipe'}</h3>${pecas(R.procura(estado, t))}</div>`;
+/** A frase do sonho: as palavras descobertas entram no lugar, e as lacunas mostram a categoria que falta. */
+const frase = (t, resto) => R.montarSonho(estado, t, resto).map((x) => (typeof x === 'string' ? esc(x) : x.w ? `<mark class="${x.achou ? '' : 'falta'}">${texto(x.w)}</mark>` : `<span class="vaga">${marca(x.cat)}${R.categoria(x.cat).nome}</span>`)).join('');
+const sonhoDe = (t, titulo) => `<section class="res curto e${t}" data-v="sonho${t}"><h3>${titulo}</h3><p class="sonho">${frase(t)}</p></section>`;
 /** Avisa quem está sem conexão e deixa a equipe ficar com o pedaço da pessoa, com outra palavra. */
 function caidos(t) {
   const vistos = new Set();
   return R.orfas(estado, t, online).filter((c) => !vistos.has(c.l) && vistos.add(c.l)).map((c) => `<p class="espera">${nome(c.l)} está sem conexão. Se não voltar, alguém pode ficar com o pedaço, com outra palavra.</p>${bt(`Ficar com o pedaço de ${nome(c.l)}`, 'herdar', 'leve', `data-i="${c.i}"`)}`).join('');
 }
-const outra = (t) => {
-  const e = estado, o = 1 - t, i = e.vez[o];
-  if (e.passo !== 'escolher') return '';
-  return `<p class="espera">${e.pronto[o] ? `A ${equipe(o)} já está pronta.` : i === null ? `A ${equipe(o)} está escolhendo quem vai.` : `A ${equipe(o)} escolheu ${nome(e.cartas[i].l)}.`}</p>`;
-};
+/** O que está em jogo para a equipe que joga por último na rodada. */
+const emJogo = () => `<div data-v="jogo">${placarDaVez()}</div>`;
+function placarDaVez() {
+  const e = estado, a = e.abre; if (e.t === a) return '';
+  if (e.empate) return `<p class="placar">${e.marca ? `A ${equipe(a)} acertou em ${segundos(e.marca)}. A ${equipe(e.t)} vence se acertar em menos tempo.` : `A ${equipe(a)} não acertou. Se a ${equipe(e.t)} acertar, vence.`}</p>`;
+  const f = e.n - R.achadas(e, e.t).length;
+  return R.achadas(e, a).length === e.n ? `<p class="placar">A ${equipe(a)} completou o sonho! A ${equipe(e.t)} precisa de ${f === 1 ? 'mais uma palavra' : `mais ${f} palavras`} nesta vez para empatar.</p>` : '';
+}
+const segundos = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} segundos`;
 /** As minhas palavras, escondidas até segurar o dedo, com o botão de assumir a vez. */
-function minhasCartas(t) {
+function minhasCartas(t, soVer = false) {
   const e = estado, l = R.cartasDe(e, eu());
+  if (soVer && (e.empate || !l.length)) return '';
   if (e.empate) return bt('Eu vou', 'vou', '', 'data-i="-1"');
   if (!l.length) { const quem = [...new Set(R.doSonho(e, t).filter(R.valendo).map((c) => c.l))].filter(online).map(nome); return `<p class="diz1">${R.doSonho(e, t).filter((c) => c.l === eu()).length > 1 ? 'Suas palavras já foram descobertas' : 'Sua palavra já foi descoberta'}. ${quem.length ? `Ainda ${quem.length > 1 ? 'podem' : 'pode'} ir: <b>${juntar(quem)}</b>.` : ''}</p>`; }
-  return `<div class="alvo"><h3>${l.length > 1 ? 'Suas palavras, em segredo' : 'Sua palavra, em segredo'}</h3>${l.map((c) => `<div class="minha"><button type="button" class="ver" data-ver="${c.i}">Segure para ver</button>${bt('Eu vou', 'vou', '', `data-i="${c.i}"`)}</div>`).join('')}</div>`;
+  return l.map((c, k) => `<div class="cofre"><p class="visor">${l.length > 1 ? `Sua palavra ${k + 1}` : 'Sua palavra'} aparece aqui</p><button type="button" class="ver" data-ver="${c.i}">Segure aqui para ver</button></div>${soVer ? '' : bt(l.length > 1 ? `Eu vou com a palavra ${k + 1}` : 'Eu vou', 'vou', '', `data-i="${c.i}"`)}`).join('');
 }
-const regras2 = () => { const m = R.modalidade(estado.mod); return `<div class="regra"><p><b>Quem comunica:</b> ${m.sabio}</p><p><b>A equipe:</b> ${m.equipe}</p>${m.papel ? '<p><b>Separem papel e caneta.</b></p>' : ''}</div>`; };
+const avisoDe = (m) => (m.aviso ? `<p class="cuidado">${m.aviso}</p>` : '');
+const regras2 = () => { const m = R.modalidade(estado.mod); return `<div class="regra"><p><b>Quem comunica:</b> ${m.sabio}</p><p><b>A equipe:</b> ${m.equipe}</p>${avisoDe(m)}${m.papel ? '<p><b>Separem papel e caneta.</b></p>' : ''}</div>`; };
 
-function escolher(t) { return `${cabeca()}${regras2()}<div data-v="minhas">${minhasCartas(t)}</div>${alvo(t)}<div class="pe" data-v="pe">${caidos(t)}${outra(t)}</div>`; }
-function vou(t, i) {
-  const m = R.modalidade(estado.mod), ok = estado.pronto[t];
-  return `${cabeca()}${placa(i)}<p class="regra">${m.sabio}</p>${m.papel ? '<p><b>Separe papel e caneta antes de começar.</b></p>' : ''}
-    <div class="pe fixo" data-v="pe">${outra(t)}${ok ? `<p class="diz1">Esperando a ${equipe(1 - t)} ficar pronta.</p>` : `${bt('Estou pronto', 'pronto', 'grande')}${estado.empate ? '' : bt('Deixar outra pessoa ir', 'deixar', 'texto')}`}</div>`;
+const vezDe = (t) => `<h2 class="vez e${t}">${estado.empate ? 'Desempate: é a vez' : 'É a vez'} da ${t === minhaEquipe() ? 'sua equipe' : equipe(t)}</h2>`;
+
+function escolher(t) { return `${vezDe(t)}${emJogo()}${cabeca()}${regras2()}<div data-v="minhas">${minhasCartas(t)}</div><div class="pe" data-v="pe">${caidos(t)}</div>`; }
+function vou(i) {
+  const m = R.modalidade(estado.mod);
+  return `${emJogo()}${cabeca()}${placa(i)}<p class="regra">${m.sabio}</p>${m.papel ? '<p><b>Separe papel e caneta antes de começar.</b></p>' : ''}
+    ${estado.empate ? '' : bt('Deixar outra pessoa ir', 'deixar', 'texto')}<div class="pe fixo">${bt('Estou pronto', 'pronto', 'grande')}</div>`;
 }
-function alguemVai(t, i) { return `${cabeca()}<p class="diz1"><b>${nome(estado.cartas[i].l)}</b> vai comunicar.</p><p class="regra">${R.modalidade(estado.mod).equipe}</p>${alvo(t)}<div class="pe" data-v="pe">${caidos(t)}${estado.pronto[t] ? `<p class="diz1">Esperando a ${equipe(1 - t)} ficar pronta.</p>` : outra(t)}</div>`; }
-function comunica(t, i) { return `${relogio()}${placa(i)}<div class="regra"><p><b>${R.modalidade(estado.mod).nome}.</b> ${R.modalidade(estado.mod).sabio}</p></div><div class="pe fixo">${bt('Acertaram', 'acertaram', 'grande')}${bt('Quebrei uma regra', 'quebrei', 'texto')}</div>`; }
-function adivinha(t, i) { return `${relogio()}<p class="diz1"><b>${nome(estado.cartas[i].l)}</b> está comunicando</p><div class="regra"><p><b>${R.modalidade(estado.mod).nome}.</b> ${R.modalidade(estado.mod).equipe}</p></div>${alvo(t)}<div class="pe" data-v="pe">${caidos(t)}</div>`; }
+function alguemVai(t, i) { const m = R.modalidade(estado.mod); return `${vezDe(t)}${emJogo()}${cabeca()}<p class="diz1"><b>${nome(estado.cartas[i].l)}</b> vai comunicar.${m.id === 'pistas' ? '' : ' O tempo começa quando estiver tudo pronto.'}</p><p class="regra">${m.equipe}</p>${avisoDe(m)}<div class="pe" data-v="pe">${caidos(t)}</div>`; }
+function comunica(i) { const m = R.modalidade(estado.mod); return `${relogio()}${placa(i)}<div class="regra"><p><b>${m.nome}.</b> ${m.sabio}</p></div>${bt('Quebrei uma regra', 'quebrei', 'texto')}<div class="pe fixo">${bt('Acertaram', 'acertaram', 'grande')}</div>`; }
+function adivinha(t, i) { const m = R.modalidade(estado.mod); return `${relogio()}<p class="diz1"><b>${nome(estado.cartas[i].l)}</b> está comunicando</p><div class="regra"><p><b>${m.nome}.</b> ${m.equipe}</p>${avisoDe(m)}</div>${emJogo()}<div class="pe" data-v="pe">${caidos(t)}</div>`; }
 function quemVai(t) {
   const u = estado.fez[t].at(-1), w = u === undefined ? 0 : estado.cartas[u].w;
-  return `${relogio()}${w ? `<p class="diz1">Acertaram <b>${texto(w)}</b>!</p>` : ''}<h2 class="centro">Quem vai agora?</h2><div data-v="minhas">${minhasCartas(t)}</div>${alvo(t)}<div class="pe" data-v="pe">${caidos(t)}</div>`;
+  return `${relogio()}${w ? `<p class="diz1">Acertaram <b>${texto(w)}</b>!</p>` : ''}<h2 class="centro">Quem vai agora?</h2><div data-v="minhas">${minhasCartas(t)}</div><div class="pe" data-v="pe">${caidos(t)}</div>`;
 }
-function parou(t) { return `${relogio()}<div class="meio"><h2>A sua equipe parou nesta rodada</h2><p class="nota">A regra foi quebrada. A palavra continua com a mesma pessoa e volta em outra rodada.</p></div>${alvo(t)}`; }
-function pistasSabio(t, i) {
-  const e = estado, m = R.modalidade(e.mod);
-  if (e.passo === 'pistas') return `${cabeca()}${placa(i)}<p class="regra">${m.sabio}</p><div class="pe" data-v="pe">${e.dec[t] ? `<p class="espera">Sua equipe já decidiu. A ${equipe(1 - t)} ainda está pensando.</p>` : '<p class="espera">Sua equipe avisa quando escolher o palpite.</p>'}${!e.dec[t] && !e.times[t].some((l) => l !== eu() && online(l)) ? bt('A equipe já decidiu', 'decidimos', 'leve') : ''}</div>`;
-  return `${cabeca()}${placa(i)}<p class="diz1">Ouça o palpite da sua equipe. Só vale o primeiro.</p><div class="pe" data-v="pe">${e.chute[t] ? `<p class="diz1">Esperando a ${equipe(1 - t)}.</p>` : `<div class="dois">${bt('Erraram', 'erraram', 'leve')}${bt('Acertaram', 'acertaramPista')}</div>`}</div>`;
-}
-function pistasEquipe(t, i) {
-  const e = estado, m = R.modalidade(e.mod), quem = i === null ? '' : `<p class="diz1"><b>${nome(e.cartas[i].l)}</b> dá as pistas</p>`;
-  if (e.passo === 'pistas') return `${cabeca()}${quem}<p class="regra">${m.equipe}</p>${alvo(t)}<div class="pe" data-v="pe">${caidos(t)}${e.dec[t] ? `<p class="diz1">Guardem o palpite. A ${equipe(1 - t)} ainda está pensando.</p>` : bt('Já decidimos o palpite', 'decidimos')}</div>`;
-  return `${cabeca()}<div class="meio" data-v="meio">${e.chute[t] ? `<p class="diz1">Esperando a ${equipe(1 - t)}.</p>` : `<h2>Falem o palpite em voz alta</h2><p class="nota">Só vale um, e não dá para corrigir.</p>`}</div><div class="pe" data-v="pe">${caidos(t)}</div>`;
+function pistasSabio(i) { return `${cabeca()}${placa(i)}<p class="regra">${R.modalidade(estado.mod).sabio}</p><div class="pe fixo"><p class="espera">Sua equipe conversa e fala um palpite. Só vale o primeiro.</p><div class="dois">${bt('Erraram', 'erraram', 'leve')}${bt('Acertaram', 'acertaramPista')}</div></div>`; }
+function pistasEquipe(t, i) { return `${cabeca()}<p class="diz1"><b>${nome(estado.cartas[i]?.l)}</b> dá as pistas</p><p class="regra">${R.modalidade(estado.mod).equipe} Quando decidirem, falem em voz alta: só vale um, e não dá para corrigir.</p>${emJogo()}<div class="pe" data-v="pe">${caidos(t)}</div>`; }
+/** A tela de quem espera: a outra equipe, ou alguém que chegou no meio da partida. */
+function assiste(t) {
+  const e = estado, i = e.vez, visita = t < 0, quem = i === null ? '' : `<b>${nome(e.cartas[i].l)}</b>`, correndo = e.passo === 'correndo';
+  const agora = e.passo === 'escolher' ? (quem ? `${quem} vai comunicar.` : 'A equipe está escolhendo quem vai.') : quem ? `${quem} está comunicando.` : 'A equipe está escolhendo quem continua.';
+  const depois = visita ? 'A partida já começou. Você assiste daqui e entra na próxima.' : e.passo !== 'escolher' ? 'Só assistam, sem dar palpites.' : t === e.abre ? (e.parou[t] ? 'A vez da sua equipe acabou por uma regra quebrada.' : '') : 'Depois é a vez da sua equipe, com a mesma modalidade.';
+  return `${correndo ? relogio() : vezDe(e.t)}${emJogo()}${correndo ? '' : cabeca()}<p class="diz1" data-v="agora">${agora}</p>${depois ? `<p class="nota centro">${depois}</p>` : ''}
+    ${sonhoDe(1 - e.t, `O sonho da ${visita ? equipe(1 - e.t) : 'sua equipe'}`)}${!visita && e.passo === 'escolher' ? `<div data-v="minhas">${minhasCartas(t, true)}</div>` : ''}
+    <div class="pe" data-v="pe">${visita ? '' : caidos(t)}</div>`;
 }
 function resumo() {
   const e = estado, participa = minhaEquipe() >= 0;
-  return `<h2 class="centro">${e.empate && !e.cartas.some((c) => c.x) ? 'As duas completaram o sonho!' : 'Fim da rodada'}</h2>
-    ${[0, 1].map((t) => { const l = e.fez[t].map((i) => ({ w: e.cartas[i].w, cat: R.fragmento(e.cartas[i].w).cat })), f = e.n - R.achadas(e, t).length; return `<section class="res e${t}"><h3>Equipe ${R.EQUIPES[t]}</h3>${l.length ? pecas(l) : `<p>${e.parou[t] ? 'Parou por quebrar uma regra.' : 'Nenhuma palavra nesta rodada.'}</p>`}<p class="nota">${f ? `${f === 1 ? 'Falta 1 pedaço' : `Faltam ${f} pedaços`} do sonho.` : 'O sonho está completo.'}</p></section>`; }).join('')}
-    ${e.empate ? '<p class="diz1">Para desempatar, cada equipe recebe mais uma palavra, da mesma categoria. A primeira que acertar vence.</p>' : ''}
+  return `<h2 class="centro">${e.empate && !e.cartas.some((c) => c.x) ? 'As duas completaram o sonho!' : e.empate ? 'O empate continua' : `Fim da rodada ${e.rod}`}</h2>
+    ${[0, 1].map((t) => { const n = e.fez[t].length, f = e.n - R.achadas(e, t).length, fez = e.empate && e.cartas.some((c) => c.x) ? 'Ninguém acertou o desempate.' : n ? `${n} ${n === 1 ? 'palavra descoberta' : 'palavras descobertas'} nesta rodada.` : e.parou[t] ? 'Parou por quebrar uma regra.' : 'Nenhuma palavra nesta rodada.'; return `<section class="res e${t}"><h3>Equipe ${R.EQUIPES[t]}</h3><p>${fez} ${f ? `${f === 1 ? 'Falta&nbsp;1' : `Faltam&nbsp;${f}`}.` : 'O sonho está completo.'}</p><p class="sonho">${frase(t)}</p></section>`; }).join('')}
+    ${e.empate ? '<p class="diz1">Para desempatar, cada equipe recebe mais uma palavra, da mesma categoria. Vence quem acertar em menos tempo.</p>' : ''}
     <div class="pe">${participa ? bt(e.empate ? 'Sortear o desempate' : 'Sortear a próxima modalidade', 'seguir') : ''}</div>`;
 }
-function visita() {
-  const e = estado, m = R.modalidade(e.mod);
-  return `${e.passo === 'correndo' ? relogio() : ''}${cabeca()}<div class="meio" data-v="meio"><h2>A partida já começou</h2><p class="nota">Você pode assistir daqui e entra na próxima.</p>${[0, 1].map((t) => { const i = e.vez[t]; return i === null ? '' : `<p>${nome(e.cartas[i].l)} comunica para a ${equipe(t)}.</p>`; }).join('')}</div>`;
-}
-
 // ---------- sala de espera ----------
 function mostrarSala() {
   const e = R.salaNova(estado), dono = anfitriao(), mando = dono === eu(), g = gente(), n = jogadores.filter(Boolean).length, link = `${location.origin}${location.pathname}#${sala.codigo}`, falta = R.problemaDaSala(e, g), cheia = n >= R.LUGARES;
@@ -295,12 +312,11 @@ function mostrarSala() {
 
 // ---------- fim ----------
 function mostrarFim() {
-  const e = estado, est = palavras.get(`e${e.p}/0`), v = e.venceu, resto = Object.fromEntries(e.cartas.map((c, i) => [i, c.w || palavraDa(i)])), dono = anfitriao();
+  const e = estado, v = e.venceu, resto = Object.fromEntries(e.cartas.map((c, i) => [i, c.w || palavraDa(i)])), dono = anfitriao();
   if (aLer(e).length) return por(`abrindo.${e.p}`, '<div class="fim"><h2>Abrindo os sonhos</h2></div>');
   document.title = 'Os sonhos | Sábios da Babilônia';
-  let faltou = false;
-  const sonho = (t) => R.montarSonho(e, t, est, resto).map((x) => { if (typeof x === 'string') return esc(x); if (!x.achou) faltou = true; return `<mark class="${x.achou ? '' : 'falta'}">${texto(x.w)}</mark>`; }).join('');
-  const sonhos = [v, 1 - v].map((t) => `<section class="res e${t}"><h3>O sonho da ${equipe(t)}</h3><p class="sonho">${sonho(t)}</p></section>`).join('');
+  const faltou = e.cartas.some((c) => !c.x && !c.w);
+  const sonhos = [v, 1 - v].map((t) => `<section class="res e${t}"><h3>O sonho da ${equipe(t)}</h3><p class="sonho">${frase(t, resto)}</p></section>`).join('');
   por(`fim.${e.p}`, `<div class="fim e${v}"><botao-conversa class="canto"></botao-conversa><h2>A ${equipe(v)} venceu${e.empate ? ' no desempate' : ''}!</h2><p class="diz1">Leiam os dois sonhos em voz alta. Algum sábio consegue interpretar?</p>${sonhos}${faltou ? '<p class="legenda"><i></i>Pedaços que ninguém descobriu</p>' : ''}
     <div data-v="pe" style="display:grid;gap:12px"><p class="pergunta">Querem jogar de novo?</p>${dono === eu() ? bt('Jogar de novo', 'deNovo') : `<p class="nota">${nome(dono)} pode abrir a próxima partida, com as mesmas equipes.</p>`}</div>
     <div class="par">${bt('Sair da sala', 'sair', 'texto')}<a class="bt texto" href="../">Outros jogos</a></div></div>`);
@@ -320,20 +336,19 @@ const ACOES = {
   vou: (b) => { const i = Number(b.dataset.i); return naRodada((e) => R.assumirVez(e, eu(), i, sala.agora())); },
   deixar: () => naRodada((e) => R.deixarVez(e, eu())),
   pronto: () => naRodada((e) => R.ficarPronto(e, eu(), sala.agora())),
-  acertaram: () => { const t = minhaEquipe(), i = estado.vez[t], w = palavraDa(i), agora = sala.agora(); return naRodada((e) => (e.vez[t] === i ? R.acertar(e, eu(), w, agora) : null)); },
-  quebrei: () => abrirJanela(`<h2 id="tit-janela">Quebrou uma regra?</h2><p>A palavra não vale nesta rodada, e sua equipe espera o tempo acabar.</p>${bt('Sim, minha equipe para', 'quebreiMesmo')}`, 'Continuar jogando'),
+  acertaram: () => { const i = estado.vez, w = palavraDa(i), agora = sala.agora(); return naRodada((e) => (e.vez === i ? R.acertar(e, eu(), w, agora) : null)); },
+  quebrei: () => abrirJanela(`<h2 id="tit-janela">Quebrou uma regra?</h2><p>A palavra não vale nesta rodada, e a vez da sua equipe acaba agora.</p>${bt('Sim, encerrar a vez', 'quebreiMesmo')}`, 'Continuar jogando'),
   quebreiMesmo: () => { janela.close(); return naRodada((e) => R.quebrarRegra(e, eu())); },
-  decidimos: () => naRodada((e) => R.decidimos(e, eu())),
-  acertaramPista: () => { const w = palavraDa(estado.vez[minhaEquipe()]); return naRodada((e) => R.julgar(e, eu(), true, w)); },
+  acertaramPista: () => { const w = palavraDa(estado.vez); return naRodada((e) => R.julgar(e, eu(), true, w)); },
   erraram: () => naRodada((e) => R.julgar(e, eu(), false, 0)),
   herdar: (b) => { const i = Number(b.dataset.i); return naRodada((e) => R.herdar(e, eu(), i, online)); },
   seguir: () => naRodada((e) => R.novaRodada(e)),
   regras: () => abrirRegras(), menu: () => abrirMenu(), fechar: () => janela.close(), desistir: () => sairDaSala(true), sair: () => sairDaSala(false),
 };
 document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-a]'); if (b && !b.disabled) ACOES[b.dataset.a]?.(b); if (ev.target === janela) janela.close(); });
-// segurar para ver a própria palavra: some assim que o dedo sai
-const cobrir = () => { for (const b of tela.querySelectorAll('.ver.aberta')) { b.classList.remove('aberta'); b.textContent = 'Segure para ver'; } };
-const mostrar = (b) => { const w = palavraDa(Number(b.dataset.ver)); b.classList.add('aberta'); b.textContent = w ? R.fragmento(w).texto : 'Buscando'; };
+// segurar para ver a própria palavra: ela aparece acima do botão, para o dedo não cobrir, e some assim que o dedo sai
+const cobrir = () => { for (const c of tela.querySelectorAll('.cofre.aberta')) { c.classList.remove('aberta'); $('.visor', c).textContent = c.dataset.antes; } };
+const mostrar = (b) => { const w = palavraDa(Number(b.dataset.ver)), c = b.closest('.cofre'), v = $('.visor', c); if (!c.classList.contains('aberta')) c.dataset.antes = v.textContent; c.classList.add('aberta'); v.textContent = w ? R.fragmento(w).texto : 'Buscando'; };
 tela.addEventListener('pointerdown', (ev) => { const b = ev.target.closest('.ver'); if (b) mostrar(b); });
 for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, cobrir);
 tela.addEventListener('contextmenu', (ev) => { if (ev.target.closest('.ver')) ev.preventDefault(); });
@@ -345,18 +360,19 @@ function abrirMenu() {
   abrirJanela(`<h2 id="tit-janela">Sala ${sala.codigo}</h2>${bt('Enviar o convite', 'convite')}${bt('Como jogar', 'regras', 'leve')}${anfitriao() === eu() ? bt('Encerrar a partida e voltar para a sala', 'encerrar', 'leve') : ''}${bt('Sair da sala', 'sair', 'texto')}`);
 }
 function abrirRegras() {
-  const modos = R.MODALIDADES.map((m) => `<div><dt>${m.nome} (${m.nivel.toLowerCase()})</dt><dd>${m.sabio}</dd></div>`).join('');
+  const modos = R.MODALIDADES.map((m) => `<div><dt>${m.nome} (${m.nivel.toLowerCase()})</dt><dd>${m.sabio}${m.aviso ? ` ${m.aviso}` : ''}</dd></div>`).join('');
   abrirJanela(`<h2 id="tit-janela">Como jogar</h2>
-    <p>Cada equipe tem um sonho em pedaços. Cada pessoa guarda um pedaço em segredo: um animal, um objeto, um lugar, uma ação, um personagem ou uma característica. Vence a primeira equipe que descobrir todos os seus.</p>
-    <h3>A rodada</h3><ul><li>O jogo sorteia uma modalidade, a mesma para as duas equipes.</li><li>Cada equipe escolhe quem vai comunicar. Quando os dois estão prontos, começam ${R.SEGUNDOS} segundos para as duas.</li><li>A equipe acertou? Quem comunica toca em “Acertaram”, e outra pessoa assume com o tempo que sobrou.</li><li>Não dá para pular: a pessoa fica até a equipe acertar ou o tempo acabar.</li><li>A palavra que ninguém acertou volta em outra rodada.</li></ul>
+    <p>Cada equipe tem um sonho em pedaços. Cada pessoa guarda um pedaço em segredo: um animal, um objeto, um lugar, uma ação, um personagem ou uma característica. Vence a equipe que descobrir todos os seus antes da outra.</p>
+    <h3>A rodada</h3><ul><li>O jogo sorteia uma modalidade. As duas equipes jogam com ela, uma de cada vez, e alternam quem começa.</li><li>A equipe da vez escolhe quem vai comunicar. Quando a pessoa está pronta, a equipe tem ${R.SEGUNDOS} segundos, ou ${R.segundosDe('desenho')} no Desenho. A outra só assiste.</li><li>A equipe acertou? Quem comunica toca em “Acertaram”, e outra pessoa assume com o tempo que sobrou.</li><li>Não dá para pular: a pessoa fica até a equipe acertar ou o tempo acabar.</li><li>A palavra que ninguém acertou volta em outra rodada.</li></ul>
+    <h3>A frase do sonho</h3><p>Ela fica na tela desde o começo, a mesma para as duas equipes, com lacunas que mostram o que falta. Cada palavra descoberta entra no lugar.</p>
     <h3>As modalidades</h3><dl>${modos}</dl>
-    <h3>Três pistas, um chute</h3><p>Não tem tempo, e cada equipe tenta uma palavra só. As duas decidem o palpite antes de falar.</p>
-    <h3>O que vale</h3><ul><li>Artigo, plural e feminino não importam, e um sinônimo claro vale.</li><li>Em expressões, é preciso a ideia inteira: “bigode” não basta para “um bigode enrolado”.</li><li>Não valem partes da palavra, soletrar, traduzir, rimar com ela nem usar códigos combinados.</li><li>Quem quebra a regra toca em “Quebrei uma regra”, e a equipe para até o fim do tempo.</li></ul>
+    <h3>Três pistas, um chute</h3><p>Não tem tempo, e cada equipe tenta uma palavra só, com um único palpite.</p><h3>Fim da partida</h3><p>A rodada sempre se completa: se a primeira equipe terminar o sonho, a outra ainda joga. Se as duas completarem, cada uma recebe uma palavra de desempate, e vence quem acertar em menos tempo.</p>
+    <h3>O que vale</h3><ul><li>Artigo, plural e feminino não importam, e um sinônimo claro vale.</li><li>Em expressões, é preciso a ideia inteira: “bigode” não basta para “um bigode enrolado”.</li><li>Não valem partes da palavra, soletrar, traduzir, rimar com ela nem usar códigos combinados.</li><li>Quem quebra a regra toca em “Quebrei uma regra”, e a vez da equipe acaba.</li></ul>
     <h3>Equipes</h3><p>De 2 a 6 pessoas em cada uma. Se uma tiver uma pessoa a menos, alguém dela guarda duas palavras.</p>`);
 }
 
 async function manterAcesa() { try { await navigator.wakeLock?.request('screen'); } catch { /* aparelho sem suporte */ } }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sala) { manterAcesa(); conduzir(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sala) { manterAcesa(); conduzir(); if (audio) liberarSom(); } });
 
 // ---------- começo ----------
 async function iniciar() {

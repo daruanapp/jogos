@@ -23,7 +23,7 @@ Jogos de mesa com histórias da Bíblia, para jogar com os celulares do grupo.
 - `firebase/regras.json`: regras de acesso do Realtime Database. Se mudar, precisa ser colada de novo no console do Firebase.
 - `salomao/`, `babeles/`, `chibolete/`, `joio/`, `tempo/`, `semeador/`, `acenos/`, `sonho/`, `sabios/`: um jogo por pasta. Em `tempo/eventos.js` ficam as 240 cartas da linha do tempo. As ilustrações delas estão em `tempo/ilustracoes.js`, montadas com as peças de `tempo/traco.js`, que as capas de O Semeador e Por Acenos também usam. Em `acenos/palavras.js` ficam as 300 palavras de Por Acenos.
 - O Sonho do Rei usa as palavras curtas de `acenos/palavras.js` e as seis categorias de `sonho/palavras.js`. `sonho/texto.js` compara dicas e palpites, e `sonho/regras.js` conduz a partida.
-- Em Sábios da Babilônia, `sabios/fragmentos.js` tem as 300 palavras e as 40 frases de sonho. Desenho e pistas são ao vivo: o celular guarda as palavras, marca o tempo e monta os sonhos no fim.
+- Em Sábios da Babilônia, `sabios/fragmentos.js` tem as 300 palavras e as 40 frases de sonho. As equipes jogam uma de cada vez, e a rodada sempre se completa. Desenho e pistas são ao vivo: o celular guarda as palavras, marca o tempo e completa a frase do sonho a cada acerto.
 - No JOIO sem narrador, `joio/js/piloto.js` conduz a partida no celular de quem abriu a sala (ordem das chamadas, mentiras, votação) e `joio/js/voz.js` fala com a voz do aparelho.
 - `testes/`: partidas automáticas entre celulares simulados.
 
