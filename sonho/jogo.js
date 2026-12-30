@@ -3,7 +3,6 @@ import { conectar, limparCodigo, limparNome } from '../comum/salas.js';
 import { firebaseConfig } from '../comum/firebase-config.js';
 import { qrcode } from '../comum/qrcode.js';
 import { ligarConversa, desligarConversa } from '../comum/conversa.js';
-import { PALAVRAS as TODAS } from '../acenos/palavras.js';
 import * as R from './regras.js';
 import { problemaDaDica, reconhece } from './texto.js';
 import { cena, estatua, SIMBOLOS } from './arte.js';
@@ -207,7 +206,7 @@ function mesa(qual, corpo) {
 }
 const estatuaDe = (t, cls = '', nova = 0) => estatua(Math.min(13, estado.pts[duelo() ? t : 0]), { nova, rotulo: `Estátua com ${Math.min(13, estado.pts[duelo() ? t : 0])} de 13 peças` }).replace('class="estatua"', `class="estatua ${cls}"`);
 const placa = (w) => `<div class="placa">${esc(w.palavra)}</div>`;
-const explicacao = (w) => `<div class="explica">${esc(w.dica)}<span>${esc(w.ref)}</span></div>`;
+const explicacao = (w) => `<div class="explica">${esc(w.dica)}${w.ref ? `<span>${esc(w.ref)}</span>` : ''}</div>`;
 /** Quem ainda falta, com a saída para quem perdeu a conexão. */
 function quemFalta(t) {
   const f = R.faltam(estado, t, avisos), g = estado.r.g[t], fez = g.et === 'conferir' ? 'conferindo' : 'escrevendo';
@@ -260,7 +259,7 @@ function assistir(g) {
   return `${placa(w)}<div class="meio"><p class="diz1"><b>${nome(g.adv)}</b> está vendo estas dicas</p><ul class="dicas">${abertas(g).filter((d) => !d.x).map((d) => `<li class="lasca">${esc(d.t)}</li>`).join('')}</ul></div><div class="pe" data-v="falta"><p class="espera">${cortadas(g)} Não deem mais nenhuma pista.</p>${online(g.adv) ? '' : `<p class="espera">${nome(g.adv)} está sem conexão.</p>${bt(`Pular a vez de ${nome(g.adv)}`, 'sem', 'leve', `data-i="${g.adv}"`)}`}</div>`;
 }
 function julgar(g) {
-  const w = R.palavra(segredo().id), sabe = reconhece(g.pal, w, TODAS);
+  const w = R.palavra(segredo().id), sabe = reconhece(g.pal, w, R.TODAS);
   return `${placa(w)}<div class="meio"><p class="diz1"><b>${nome(g.adv)}</b> respondeu</p><p class="lasca">${esc(g.pal)}</p>${sabe ? '' : '<p class="nota">O app não reconheceu este palpite. Ele vale como resposta certa?</p>'}</div>${sabe ? '' : `<div class="pe"><div class="dois">${bt('Não valeu', 'naoValeu', 'leve')}${bt('Valeu', 'valeu')}</div></div>`}`;
 }
 const acabou = (g, t) => `<div class="meio">${estatuaDe(t)}<h2>${duelo() ? 'Guardem segredo' : 'Pronto'}</h2><p class="nota">${duelo() ? `Os ${R.GRUPOS[1 - t]} ainda estão jogando a mesma palavra. O resultado dos dois grupos aparece junto.` : 'O resultado já vai aparecer.'}</p></div>`;
@@ -280,8 +279,9 @@ function resultado() {
 
 // ---------- sala de espera ----------
 const NIVEIS = ['Fáceis', 'Médias', 'Difíceis'];
+const quais = (e) => { const b = e.estrelas.map((n) => NIVEIS[n - 1].toLowerCase()), l = [...(b.length ? [`Bíblia (${juntar(b)})`] : []), ...R.CATEGORIAS.filter((c) => e.cats.includes(c.chave)).map((c) => c.nome)]; return l.length ? `Palavras: ${l.join(', ')}.` : ''; };
 function mostrarSala() {
-  const e = estado || R.salaNova(null), dono = anfitriao(), mando = dono === eu(), g = gente(), n = jogadores.filter(Boolean).length, link = `${location.origin}${location.pathname}#${sala.codigo}`, falta = R.problemaDaSala(e, g), cheia = n >= R.LUGARES;
+  const e = R.salaNova(estado), dono = anfitriao(), mando = dono === eu(), g = gente(), n = jogadores.filter(Boolean).length, link = `${location.origin}${location.pathname}#${sala.codigo}`, falta = R.problemaDaSala(e, g), cheia = n >= R.LUGARES;
   const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
   document.title = `Sala ${sala.codigo} | O Sonho do Rei`;
   const modo = (m, titulo, texto) => `<button type="button" class="modo" data-a="modo" data-i="${m}" aria-pressed="${e.modo === m}"><b>${titulo}</b><span>${texto}</span></button>`;
@@ -292,8 +292,8 @@ function mostrarSala() {
     <p class="cod" aria-label="Código da sala: ${[...sala.codigo].join(' ')}">${sala.codigo}</p>
     ${cheia ? '' : bt('Enviar o convite', 'convite', 'leve')}
     ${mando ? `<div class="opcao"><b>Como vão jogar?</b><div class="modos">${modo('coop', 'Todos juntos', `De ${R.MODOS.coop.min} a ${R.MODOS.coop.max} pessoas. São 13 palavras para montar a estátua inteira.`)}${modo('duelo', 'Dois grupos', `De ${R.MODOS.duelo.min} a ${R.MODOS.duelo.max} pessoas. A mesma palavra para os dois, ao mesmo tempo.`)}</div></div>
-      <div class="opcao"><b>Quais palavras?</b><div class="chips">${NIVEIS.map((x, i) => chip(`${x} ${'★'.repeat(i + 1)}`, 'nivel', i + 1, e.estrelas.includes(i + 1))).join('')}</div></div>`
-      : `<p>${e.modo === 'duelo' ? '<b>Dois grupos</b>: a mesma palavra para os dois, ao mesmo tempo.' : '<b>Todos juntos</b>: 13 palavras para montar a estátua inteira.'}</p>`}
+      <div class="opcao"><b>Quais palavras?</b><p class="nota">Marquem quantas quiserem. O jogo mistura.</p><h3>Bíblia</h3><div class="chips">${NIVEIS.map((x, i) => chip(`${x} ${'★'.repeat(i + 1)}`, 'nivel', i + 1, e.estrelas.includes(i + 1))).join('')}</div><h3>Outros assuntos</h3><div class="chips pares">${R.CATEGORIAS.map((c) => chip(c.nome, 'cat', c.chave, e.cats.includes(c.chave))).join('')}</div></div>`
+      : `<p>${e.modo === 'duelo' ? '<b>Dois grupos</b>: a mesma palavra para os dois, ao mesmo tempo.' : '<b>Todos juntos</b>: 13 palavras para montar a estátua inteira.'}</p><p class="nota">${quais(e)}</p>`}
     ${e.modo === 'duelo' ? grupos() : lista}
     ${mando ? `${falta ? `<p class="nota" role="status">${falta}</p>` : ''}${bt('Começar', 'comecar', '', falta ? 'disabled' : '')}` : `<p>${dono >= 0 ? `${nome(dono)} vai começar a partida.` : 'Esperando os outros.'}</p>`}
     <div class="par">${bt('Como jogar', 'regras', 'texto')}${bt('Sair da sala', 'desistir', 'texto')}</div></div>`);
@@ -334,6 +334,7 @@ const naSala = (fn) => fazer((e) => { if (e && e.fase !== 'sala') return null; c
 const ACOES = {
   modo: (b) => naSala((s) => { s.modo = b.dataset.i; }),
   nivel: (b) => naSala((s) => { const n = Number(b.dataset.i); s.estrelas = s.estrelas.includes(n) ? s.estrelas.filter((x) => x !== n) : [...s.estrelas, n].sort(); }),
+  cat: (b) => naSala((s) => { const c = b.dataset.i; s.cats = s.cats.includes(c) ? s.cats.filter((x) => x !== c) : [...s.cats, c]; }),
   mover: (b) => naSala((s) => { R.dividir(s.escolha, gente()).forEach((x, t) => x.forEach((l) => { s.escolha[l] = t; })); s.escolha[b.dataset.i] = Number(b.dataset.t); }),
   sortear: () => naSala((s) => { s.escolha = R.sortearGrupos(gente()); }),
   comecar: () => fazer((e) => (e && e.fase !== 'sala' ? null : { estado: R.comecar(e, gente()) })),
@@ -373,6 +374,7 @@ function abrirRegras() {
     <h3>Dicas</h3><ul><li>Valem nomes próprios, números, siglas, sons e símbolos.</li><li>Não valem a própria palavra, uma palavra da mesma família, a tradução para outra língua ou uma palavra inventada.</li><li>Plural, feminino e erro de escrita contam como iguais.</li><li>Com 3 ou 4 pessoas no grupo, cada uma dá duas dicas.</li></ul>
     <h3>Todos juntos</h3><ul><li>O monte tem 13 palavras. Cada acerto põe uma peça na estátua.</li><li>Pular gasta só aquela palavra. Errar gasta também a próxima.</li><li>Se o monte já acabou, errar tira um acerto.</li></ul>
     <h3>Dois grupos</h3><ul><li>São 13 palavras, as mesmas para os dois grupos, ao mesmo tempo.</li><li>Acertar vale 1 ponto. Errar dá 1 ponto ao outro grupo. Pular não muda o placar.</li><li>Quando um grupo termina as dicas, o outro tem ${R.SEGUNDOS} segundos para terminar as suas.</li></ul>
+    <h3>Palavras</h3><p>Escolham níveis da Bíblia, outros assuntos ou uma mistura. Cada opção marcada tem a mesma chance de sair.</p>
     <h3>Palavra difícil</h3><p>Quem dá dicas pode abrir a explicação. Enquanto ninguém confirmou, também pode trocar a palavra.</p>`);
 }
 

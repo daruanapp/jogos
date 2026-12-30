@@ -2,13 +2,17 @@
 //
 // O estado é visível para a sala inteira, então a palavra e as dicas nunca aparecem nele em claro enquanto alguém adivinha.
 // Cada pessoa que dá dicas recebe um segredo com a palavra e as chaves. Qualquer uma delas pode levar a partida adiante.
-import { PALAVRAS as TODAS } from '../acenos/palavras.js';
+import { PALAVRAS as BIBLIA } from '../acenos/palavras.js';
+import { CATEGORIAS, OUTRAS } from './palavras.js';
 import { abrir, compara, fechar, normal, novaChave, partes, reconhece } from './texto.js';
 
 /** Só as palavras curtas da lista de Por Acenos: até duas palavras de peso, sem contar "de", "do", "da". */
 const LEVES = new Set(['a', 'o', 'e', 'de', 'do', 'da', 'dos', 'das', 'no', 'na', 'em', 'ao']);
-export const PALAVRAS = TODAS.filter((p) => normal(p.palavra.replace(/-/g, '')).split(' ').filter((w) => !LEVES.has(w)).length <= 2);
-const POR_ID = new Map(PALAVRAS.map((p) => [p.id, p]));
+export const PALAVRAS = BIBLIA.filter((p) => normal(p.palavra.replace(/-/g, '')).split(' ').filter((w) => !LEVES.has(w)).length <= 2);
+export { CATEGORIAS, OUTRAS };
+/** Todas as palavras que o app conhece, para não confundir um nome com outro no palpite. */
+export const TODAS = [...BIBLIA, ...OUTRAS];
+const POR_ID = new Map([...PALAVRAS, ...OUTRAS].map((p) => [p.id, p]));
 export const palavra = (id) => POR_ID.get(id);
 export const TOTAL = 13, SEGUNDOS = 15, FOLGA = 2500, LUGARES = 14;
 export const MODOS = { coop: { min: 3, max: 10 }, duelo: { min: 6, max: 14, grupo: 3 } };
@@ -18,7 +22,7 @@ export const acaso = (n) => { const a = new Uint32Array(1), lim = 2 ** 32 - (2 *
 export const embaralhar = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = acaso(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 // ---------- sala ----------
-export const salaNova = (e) => ({ fase: 'sala', p: e?.p || 0, modo: e?.modo || 'coop', estrelas: e?.estrelas || [1, 2, 3], escolha: e?.escolha || {}, usadas: e?.usadas || [] });
+export const salaNova = (e) => ({ fase: 'sala', p: e?.p || 0, modo: e?.modo || 'coop', estrelas: e?.estrelas || [1, 2, 3], cats: e?.cats || [], escolha: e?.escolha || {}, usadas: e?.usadas || [] });
 /** Quem está em cada grupo: as escolhas valem, e o resto completa o grupo menor. */
 export function dividir(escolha, gente) {
   const g = [[], []], livres = [];
@@ -33,7 +37,7 @@ export function problemaDaSala(e, gente) {
   if (n < M.min) return `${M.min - n === 1 ? 'Falta 1 pessoa' : `Faltam ${M.min - n} pessoas`} para começar.`;
   if (n > M.max) return `Este modo vai até ${M.max} pessoas.`;
   if (e.modo === 'duelo') { const i = dividir(e.escolha, gente).findIndex((g) => g.length < M.grupo); if (i >= 0) return `Os ${GRUPOS[i]} precisam de pelo menos ${M.grupo} pessoas.`; }
-  return e.estrelas.length ? '' : 'Escolham pelo menos um nível de palavras.';
+  return e.estrelas.length || e.cats?.length ? '' : 'Escolham pelo menos um tipo de palavra.';
 }
 export function comecar(e, gente) {
   const s = salaNova(e), falta = problemaDaSala(s, gente);
@@ -47,7 +51,11 @@ export function comecar(e, gente) {
 export const cota = (e, t) => (e.times[t].length <= 4 ? 2 : 1); // com 3 ou 4 no grupo, cada um dá duas dicas
 export const timeDe = (e, l) => e.times?.findIndex((t) => t.includes(l)) ?? -1;
 export const chaveDaRodada = (e) => `${e.p}.${e.rod}.${e.r?.troca ?? 0}`;
-const restantes = (e) => PALAVRAS.filter((p) => e.estrelas.includes(p.estrelas) && !e.usadas.includes(p.id));
+/** Cada opção marcada tem a mesma chance, para as 264 da Bíblia não engolirem as 50 de Comida. */
+function restantes(e) {
+  const livre = (p) => !e.usadas.includes(p.id), montes = [...e.estrelas.map((n) => PALAVRAS.filter((p) => p.estrelas === n && livre(p))), ...(e.cats || []).map((c) => OUTRAS.filter((p) => p.cat === c && livre(p)))].filter((l) => l.length);
+  return montes.length ? montes[acaso(montes.length)] : [];
+}
 function sortearPalavra(e) {
   let l = restantes(e);
   if (!l.length) { e.usadas = e.hist.map((h) => h.id); l = restantes(e); if (!l.length) { e.usadas = []; l = restantes(e); } } // já passaram todas: a lista recomeça

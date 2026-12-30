@@ -34,7 +34,7 @@ test('dicas iguais e da mesma família', () => {
   for (const [a, b] of [['40', '400'], ['anjo', 'arcanjo'], ['mel', 'mal'], ['monte', 'morte'], ['templo', 'tempo'], ['cobra', 'cobre'], ['deserto', 'areia'], ['rocha', 'roca'], ['$', '!'], ['manto', 'canto'], ['Pedro', 'pedra'].slice(0, 2)].slice(0, -1)) assert.equal(T.compara(a, b), '', a + b);
   assert.deepEqual(R.cortar(['gigante', 'funda', 'Gigante', 'gigantes', 'pedra']), [1, 0, 1, 2, 0]);
   // nenhuma palavra da lista é confundida com outra de nome diferente
-  const conf = []; for (const a of TODAS) for (const b of TODAS) if (a.id < b.id && T.reconhece(a.palavra, b, TODAS)) conf.push(a.palavra + '/' + b.palavra); assert.deepEqual(conf, []);
+  const conf = []; for (const a of R.TODAS) for (const b of R.TODAS) if (a.id !== b.id && [a.palavra, ...a.alt.split(',')].some((x) => x.trim() && T.reconhece(x, b, R.TODAS))) conf.push(a.palavra + '/' + b.palavra); assert.deepEqual(conf, []);
 });
 test('dica que não vale: com espaço, a própria palavra, da mesma família, repetida', () => {
   const p = (d, w, o) => T.problemaDaDica(d, W(w), o);
@@ -73,7 +73,18 @@ test('quem cai não trava: fica fora da rodada, e dá para seguir sem', () => {
 });
 test('quem chega no meio entra na próxima palavra', () => { const m = mesa(6, { modo: 'duelo' }); rodada(m, () => 'pulou'); m.por(R.entrarNaFila(cp(m.e), 9)); assert.equal(R.entrarNaFila(cp(m.e), 9), null); assert.equal(R.entrarNaFila(cp(m.e), 0), null); m.por(R.seguir(cp(m.e))); m.nova(); assert.ok(R.timeDe(m.e, 9) >= 0); assert.ok(m.e.r.g.some((g) => g.d.includes(9) || g.adv === 9)); });
 test('sala: grupos, limites e palavras sem repetir de uma partida para a outra', () => {
-  assert.deepEqual(R.dividir({ 0: 1, 1: 1 }, [0, 1, 2, 3]), [[2, 3], [0, 1]]); assert.match(R.problemaDaSala({ ...R.salaNova(), modo: 'duelo' }, [0, 1, 2, 3, 4]), /Falta 1/); assert.match(R.problemaDaSala({ ...R.salaNova(), modo: 'duelo', escolha: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 1 } }, [0, 1, 2, 3, 4, 5]), /Touros precisam/); assert.match(R.problemaDaSala({ ...R.salaNova(), estrelas: [] }, [0, 1, 2]), /nível/); assert.match(R.problemaDaSala(R.salaNova(), Array(11).fill(0)), /até 10/);
+  assert.deepEqual(R.dividir({ 0: 1, 1: 1 }, [0, 1, 2, 3]), [[2, 3], [0, 1]]); assert.match(R.problemaDaSala({ ...R.salaNova(), modo: 'duelo' }, [0, 1, 2, 3, 4]), /Falta 1/); assert.match(R.problemaDaSala({ ...R.salaNova(), modo: 'duelo', escolha: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 1 } }, [0, 1, 2, 3, 4, 5]), /Touros precisam/); assert.match(R.problemaDaSala({ ...R.salaNova(), estrelas: [] }, [0, 1, 2]), /tipo de palavra/); assert.match(R.problemaDaSala(R.salaNova(), Array(11).fill(0)), /até 10/);
   const m = mesa(4, { estrelas: [3] }), vistas = []; for (let p = 0; p < 4; p++) { while (m.e.fase === 'jogo') { vistas.push(rodada(m, () => 'acerto').id); m.por(R.seguir(cp(m.e))); } assert.ok(m.e.hist.every((h) => R.palavra(h.id).estrelas === 3)); m.e = R.comecar(R.salaNova(m.e), m.gente); m.avisos = []; } assert.equal(new Set(vistas).size, vistas.length);
   const longo = mesa(4, { estrelas: [3] }); for (let p = 0; p < 8; p++) { const l = []; while (longo.e.fase === 'jogo') { l.push(rodada(longo, () => 'acerto').id); longo.por(R.seguir(cp(longo.e))); } assert.equal(new Set(l).size, 13, 'mesmo recomeçando a lista, não repete na mesma partida'); longo.e = R.comecar(R.salaNova(longo.e), longo.gente); longo.avisos = []; }
+});
+
+test('as seis categorias novas: 50 palavras cada, sem repetir a Bíblia', () => {
+  assert.deepEqual(R.CATEGORIAS.map((c) => c.nome), ['Dia a dia', 'Comida', 'Lugares', 'Animais e natureza', 'Profissões', 'Sentimentos e valores']); for (const c of R.CATEGORIAS) assert.equal(R.OUTRAS.filter((p) => p.cat === c.chave).length, 50);
+  assert.equal(new Set(R.TODAS.map((p) => p.id)).size, 600); assert.equal(new Set(R.TODAS.map((p) => T.normal(p.palavra))).size, 600); for (const p of R.OUTRAS) { assert.ok(p.palavra && p.dica && p.dica.length <= 62, p.palavra); assert.equal(R.palavra(p.id), p); }
+});
+test('só saem palavras das opções marcadas, e cada opção tem a mesma chance', () => {
+  const conta = (sala, n) => { const c = {}; for (let i = 0; i < n; i++) { const m = mesa(4, sala); m.nova(); const w = R.palavra(m.seg(m.e.r.g[0].d[0]).id), k = w.cat || `b${w.estrelas}`; c[k] = (c[k] || 0) + 1; } return c; };
+  assert.deepEqual(Object.keys(conta({ estrelas: [], cats: ['comida'] }, 60)), ['comida']); const c = conta({ estrelas: [1, 3], cats: ['lugares', 'sentimentos'] }, 2000); assert.deepEqual(Object.keys(c).sort(), ['b1', 'b3', 'lugares', 'sentimentos']); for (const v of Object.values(c)) assert.ok(v > 400 && v < 600, JSON.stringify(c));
+  assert.match(R.problemaDaSala({ ...R.salaNova(), estrelas: [] }, [0, 1, 2]), /tipo de palavra/); assert.equal(R.problemaDaSala({ ...R.salaNova(), estrelas: [], cats: ['dia'] }, [0, 1, 2]), '');
+  const m = mesa(4, { estrelas: [], cats: ['comida'] }), vistas = []; for (let p = 0; p < 6; p++) { const l = []; while (m.e.fase === 'jogo') { l.push(rodada(m, () => 'acerto').id); m.por(R.seguir(cp(m.e))); } assert.equal(new Set(l).size, 13); vistas.push(...l); m.e = R.comecar(R.salaNova(m.e), m.gente); assert.deepEqual(m.e.cats, ['comida']); m.avisos = []; } assert.equal(new Set(vistas.slice(0, 39)).size, 39, 'três partidas sem repetir'); assert.equal(new Set(vistas).size, 50);
 });
