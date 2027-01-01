@@ -8,7 +8,7 @@ import { firebaseConfig } from '../comum/firebase-config.js';
 import { qrcode } from '../comum/qrcode.js';
 import { ligarConversa, desligarConversa } from '../comum/conversa.js';
 
-const { app, janela, dlg, esc, nomeLocal, espiga, ico, embaralha, acaso, MIN_POR_N, plural, toca, acorda, LOCAIS, DICAS, voltar } = window.Chibolete;
+const { app, janela, dlg, esc, nomeLocal, espiga, ico, embaralha, acaso, MIN_POR_N, plural, toca, acorda, LOCAIS, DICAS, listaDe, sorteiaLocal, dicasDe, trocaCat, ajusteCats, fichasLocais, CATEGORIAS, voltar } = window.Chibolete;
 const LUGARES = 12, MINIMO = 3;
 const $ = (s, r = document) => r.querySelector(s);
 const guarda = {
@@ -18,7 +18,7 @@ const guarda = {
 
 let conexao = null, sala = null, E = null, jogadores = [], individuais = [], conectado = false;
 let segredos = new Map(), chaveTela = '', ultimaTela = '', segurando = false, pendente = false, ocupado = false, tique = 0, erro = '', suspeito = null, local = null;
-let config = { espias: 0, minutos: 0, rodadas: 5, fora: new Set() }, ajustando = false;
+let config = { espias: 0, minutos: 0, rodadas: 5, fora: new Set(), cats: ['biblia'] }, ajustando = false;
 
 const salas = () => (conexao ||= conectar({ config: firebaseConfig, jogo: 'chibolete', lugares: LUGARES }).catch((e) => { conexao = null; throw e; }));
 const mensagem = (e) => (e?.tipo ? e.message : 'Algo deu errado. Tente de novo.');
@@ -29,6 +29,7 @@ const pilhaCartoes = (e = E) => `p${e.partida}r${e.rodada}-cartao`;
 const pilhaVotos = (e = E) => `p${e.partida}r${e.rodada}-voto${e.nv}`;
 const naPartida = () => E.ordem.includes(eu());
 const nEspias = () => E.espias;
+const catsDa = (e = E) => e?.cats || ['biblia'];
 const precisos = () => E.ordem.length - E.espias;
 const juntar = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l.at(-1)}`);
 const lerCartao = (t) => { const [a, b, c] = String(t).split('|'); return a === 'e' ? { espia: true, dica: DICAS[+b] } : { espia: false, p: LOCAIS[+c].p[+b], local: +c }; };
@@ -149,13 +150,11 @@ const minutosPara = (n) => config.minutos || MIN_POR_N(n);
 function sortear({ partida, rodada, pontos, usados, primeiro }) {
   const ordem = prontos(), n = ordem.length, k = espiasPara(n);
   if (n < MINIMO) { erro = 'O Chibolete precisa de pelo menos 3 jogadores.'; desenhar(); return; }
-  let livres = LOCAIS.map((_, i) => i).filter((i) => !usados.includes(i));
-  if (!livres.length) { usados = []; livres = LOCAIS.map((_, i) => i); }
-  const onde = livres[acaso(livres.length)], espioes = embaralha(ordem).slice(0, k);
-  const papeis = embaralha([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), dicas = embaralha(DICAS.map((_, i) => i));
+  const cats = [...config.cats], q = sorteiaLocal(usados, cats), onde = q.local, espioes = embaralha(ordem).slice(0, k);
+  const papeis = embaralha([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), dicas = embaralha(dicasDe(cats));
   const total = minutosPara(n) * 60000;
   const e = {
-    partida, rodada, rodadas: config.rodadas, espias: k, ordem, usados, pontos: Object.fromEntries(ordem.map((l) => [l, pontos[l] || 0])),
+    partida, rodada, rodadas: config.rodadas, espias: k, cats, ordem, usados: q.usados, pontos: Object.fromEntries(ordem.map((l) => [l, pontos[l] || 0])),
     nomes: Object.fromEntries(ordem.map((l) => [l, jogadores[l].nome])),
     primeiro: ordem.includes(primeiro) ? primeiro : ordem[acaso(n)],
     fase: 'cartoes', total, restante: total, fimEm: 0, acusou: [], acusacoes: [], nv: 0, voto: null, palpites: [], quem: null, fim: null,
@@ -224,7 +223,7 @@ const desenhoQR = () => { const q = qrcode(0, 'M'); q.addData(link()); q.make();
 const rolo = () => `<div class="rolo" id="s-rolo" data-segurar><div class="papel" id="s-papel" aria-live="polite"></div><div class="vara"></div><div class="vara"></div><div class="lacre">${espiga}</div></div>`;
 const ajustes = () => {
   const n = prontos().length, k = espiasPara(n);
-  return `<section><div class="ajuste"><strong>Espias</strong><div class="passo"><button data-s="esp" data-v="1" aria-pressed="${k === 1}" ${n === 12 ? 'disabled' : ''}>1</button><button data-s="esp" data-v="2" aria-pressed="${k === 2}" ${n <= 3 ? 'disabled' : ''}>2</button></div><small>${n === 12 ? 'Com 12 jogadores, são sempre 2 espias.' : n <= 3 ? 'Com 3 jogadores, só dá para ter 1 espia.' : n <= 6 ? 'Sugestão para até 6 jogadores: 1 espia.' : n <= 8 ? 'Com 7 ou 8 jogadores, o grupo escolhe. Na primeira vez, usem 1.' : 'Sugestão a partir de 9 jogadores: 2 espias.'}</small></div>
+  return `<section>${ajusteCats(config.cats, 'data-s')}<div class="ajuste"><strong>Espias</strong><div class="passo"><button data-s="esp" data-v="1" aria-pressed="${k === 1}" ${n === 12 ? 'disabled' : ''}>1</button><button data-s="esp" data-v="2" aria-pressed="${k === 2}" ${n <= 3 ? 'disabled' : ''}>2</button></div><small>${n === 12 ? 'Com 12 jogadores, são sempre 2 espias.' : n <= 3 ? 'Com 3 jogadores, só dá para ter 1 espia.' : n <= 6 ? 'Sugestão para até 6 jogadores: 1 espia.' : n <= 8 ? 'Com 7 ou 8 jogadores, o grupo escolhe. Na primeira vez, usem 1.' : 'Sugestão a partir de 9 jogadores: 2 espias.'}</small></div>
     <div class="ajuste"><strong>Tempo da rodada</strong><div class="passo"><button data-s="min" data-v="-1" aria-label="Menos tempo">−</button><output>${minutosPara(Math.max(n, 3))} min</output><button data-s="min" data-v="1" aria-label="Mais tempo">+</button></div><small>Sugestão para ${Math.max(n, 3)} jogadores: ${MIN_POR_N(Math.max(n, 3))} minutos.</small></div>
     <div class="ajuste"><strong>Rodadas</strong><div class="passo"><button data-s="rod" data-v="-1" aria-label="Menos rodadas">−</button><output>${config.rodadas}</output><button data-s="rod" data-v="1" aria-label="Mais rodadas">+</button></div></div></section>`;
 };
@@ -279,13 +278,13 @@ const T = {
   palpite: () => {
     const p = E.palpites, c = cartaoDe(eu()), minha = p.length ? c?.espia && p[0].de !== eu() : E.quem === eu();
     const antes = p.length ? `<p>${nomeDe(p[0].de)} apostou em ${nomeLocal(LOCAIS[p[0].local])}. O outro espia também se revela. Vale repetir o palpite.</p>` : '';
-    return minha ? `${topo('Palpite')}<main class="tela">${antes}${h1(`${nomeDe(eu())}, onde vocês estão?`, 'gr')}<div class="fichas">${LOCAIS.map((l, i) => `<button data-s="local" data-i="${i}" aria-pressed="${local === i}">${l.nome}</button>`).join('')}</div>
+    return minha ? `${topo('Palpite')}<main class="tela">${antes}${h1(`${nomeDe(eu())}, onde vocês estão?`, 'gr')}${fichasLocais(catsDa(), 'data-s', local)}
       <div class="fim"><p class="erro" aria-live="polite">${erro}</p><button class="pri" data-s="apostar">Confirmar palpite</button></div></main>`
       : `${topo('Relógio parado')}<main class="tela cen">${p.length ? `${antes}${h1('Falta o outro espia', 'gr')}` : `${h1(`${nomeDe(E.quem)} é espia!`, 'gr')}<p>Está escolhendo o local. Ninguém comenta nada.</p>`}</main>`;
   },
   fim: () => {
     const r = resultado(), l = LOCAIS[r.onde], ult = E.rodada >= E.rodadas;
-    return `<div class="vence ${r.grupo ? 'g' : ''}"><botao-conversa class="canto"></botao-conversa>${h1(r.titulo)}<p>${r.texto}</p></div><main class="tela"><div><p class="leve">${plural(r.es.length, 'O espia era', 'Os espias eram')} ${r.es.map(nomeDe).join(' e ')}. Vocês estavam em:</p><h2 class="gr">${nomeLocal(l)}</h2><p class="leve">${l.ref}</p></div>
+    return `<div class="vence ${r.grupo ? 'g' : ''}"><botao-conversa class="canto"></botao-conversa>${h1(r.titulo)}<p>${r.texto}</p></div><main class="tela"><div><p class="leve">${plural(r.es.length, 'O espia era', 'Os espias eram')} ${r.es.map(nomeDe).join(' e ')}. Vocês estavam em:</p><h2 class="gr">${nomeLocal(l)}</h2>${l.ref ? `<p class="leve">${l.ref}</p>` : ''}</div>
       <ul class="quem">${E.ordem.map((i) => { const c = r.c[i], p = c.p; return `<li><h3>${nomeDe(i)}</h3><div class="pt">+${r.ganho[i]}<small>total ${r.pontos[i]}</small></div>${c.espia ? '<p class="e"><b>Espia</b></p>' : `<p><b>${p[0]}.</b> ${p[1]} <span class="leve">${p[2]}${p[3] ? `. ${p[3]}.` : ''}</span></p>`}</li>`; }).join('')}</ul>
       <div class="fim">${chefe() ? `<button class="pri" data-s="${ult ? 'podio' : 'outra'}">${ult ? 'Ver o placar final' : `Ir para a rodada ${E.rodada + 1}`}</button>${ult ? '' : '<button data-s="ajustar">Mudar jogadores ou tempo</button>'}` : esperando(`Esperando ${nomeDe(0)} continuar.`)}<p class="erro" aria-live="polite">${erro}</p></div></main>`;
   },
@@ -316,7 +315,7 @@ const A = {
   inicio: () => { history.replaceState(null, '', location.pathname); voltar(); },
   sala: () => janela(`Sala ${sala.codigo}`, `${desenhoQR()}<p class="cen">Se alguém cair, é só ler o QR code de novo com o mesmo celular.</p><button data-s="convite">Enviar o convite</button><button data-s="regras">Como se joga</button><button data-s="sair">Sair da sala</button>`),
   regras: () => { dlg.close(); window.Chibolete.verRegras(); },
-  locais: () => window.Chibolete.verLocais(),
+  locais: () => window.Chibolete.verLocais(catsDa()),
   convite: async (_, __, b) => {
     try {
       if (navigator.share) return void await navigator.share({ title: 'Chibolete', text: `Entre na minha sala: ${sala.codigo}`, url: link() });
@@ -331,12 +330,13 @@ const A = {
   fora: (i) => { config.fora.has(i) ? config.fora.delete(i) : config.fora.add(i); desenhar(); },
   esp: (_, v) => { config.espias = v; desenhar(); },
   min: (_, v) => { config.minutos = Math.min(20, Math.max(1, minutosPara(Math.max(prontos().length, 3)) + v)); desenhar(); },
-  rod: (_, v) => { config.rodadas = Math.min(LOCAIS.length, Math.max(E && E.fase === 'fim' ? E.rodada + 1 : 1, config.rodadas + v)); desenhar(); },
+  rod: (_, v) => { config.rodadas = Math.min(listaDe(config.cats).length, Math.max(E && E.fase === 'fim' ? E.rodada + 1 : 1, config.rodadas + v)); desenhar(); },
+  cat: (i) => { const n = trocaCat(config.cats, CATEGORIAS[i].id); erro = n ? '' : 'Deixem pelo menos uma categoria marcada.'; if (n) { config.cats = n; config.rodadas = Math.min(config.rodadas, listaDe(n).length); } desenhar(); },
   comecar: () => (E?.fase === 'fim' ? A.outra() : A.denovo()),
   denovo: () => sortear({ partida: (E?.partida || 0) + 1, rodada: 1, pontos: {}, usados: E?.usados || [], primeiro: null }),
   outra: () => { const r = resultado(), i = E.ordem.indexOf(E.primeiro); sortear({ partida: E.partida, rodada: E.rodada + 1, pontos: { ...r.pontos }, usados: [...E.usados, r.onde], primeiro: E.ordem[(i + 1) % E.ordem.length] }); },
   // As opções voltam como estavam na última partida, mesmo que a página tenha sido recarregada.
-  ajustar: () => { config = { ...config, espias: E.espias, minutos: Math.round(E.total / 60000), rodadas: E.rodadas }; ajustando = true; desenhar(); },
+  ajustar: () => { config = { ...config, espias: E.espias, minutos: Math.round(E.total / 60000), rodadas: E.rodadas, cats: catsDa() }; ajustando = true; desenhar(); },
   resultado: () => { ajustando = false; desenhar(); },
   podio: () => { const r = resultado(); mexer((e) => (e.fase !== 'fim' ? null : { estado: { ...e, fase: 'podio', pontos: r.pontos, usados: [...e.usados, r.onde] } })); },
   iniciar: () => mexer((e) => { if (e.fase !== 'cartoes') return null; e.fase = 'rodada'; andar(e); return { estado: e }; }),
@@ -393,7 +393,7 @@ document.addEventListener('click', (ev) => {
 const conteudo = () => {
   const c = cartaoDe(eu()); if (!c) return '<p>Buscando o seu cartão…</p>';
   const [q, d, f, av] = c.espia ? ['Espia', ...c.dica] : c.p, l = LOCAIS[c.local];
-  return `<small>Local</small><h2>${c.espia ? 'Você não sabe' : l.nome}${!c.espia && l.det ? `<em>${l.det}</em>` : ''}</h2><hr><small>Você é</small><h3 class="${q.length > 26 ? 'g' : ''}">${q}</h3><p>${d}</p><p class="r">${f}</p>${av ? `<p class="n">${av}</p>` : ''}`;
+  return `<small>Local</small><h2>${c.espia ? 'Você não sabe' : l.nome}${!c.espia && l.det ? `<em>${l.det}</em>` : ''}</h2><hr><small>Você é</small><h3 class="${q.length > 26 ? 'g' : ''}">${q}</h3><p>${d}</p>${f ? `<p class="r">${f}</p>` : ''}${av ? `<p class="n">${av}</p>` : ''}`;
 };
 function abrirRolo() {
   if (segurando || !sala || !E || !naPartida()) return;

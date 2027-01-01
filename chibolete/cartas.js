@@ -1,4 +1,4 @@
-// Chibolete: 21 locais com 10 personagens cada.
+// Chibolete: os 21 locais da Bíblia, com 10 personagens cada. Os do mundo de hoje ficam em hoje.js.
 // Cada personagem: [nome, participação na história, referência, aviso opcional].
 // INF marca presença que o texto não afirma de forma direta.
 const INF = 'Presença inferida pelo contexto';

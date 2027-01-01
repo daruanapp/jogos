@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Chibolete</title>
-<meta name="description" content="Jogo de perguntas e disfarces nas histórias da Bíblia, para 3 a 12 pessoas.">
+<meta name="description" content="Jogo de perguntas e disfarces, nas histórias da Bíblia ou no mundo de hoje, para 3 a 12 pessoas.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#55622D">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
@@ -59,6 +59,7 @@ button:disabled{opacity:.35;cursor:default}
 .ajuste strong{font:400 19px var(--tit)}.ajuste small{grid-column:1/-1;font-size:15px;color:var(--tinta2)}
 .passo{display:flex;align-items:center}.passo button{width:48px;padding:0;font-size:22px}.passo output{min-width:74px;text-align:center;font-weight:700}
 .passo button[aria-pressed=true]{background:var(--tinta);color:var(--claro)}
+.cats{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}.cats button[aria-pressed=true]{background:var(--tinta);color:var(--claro)}.cats small{display:block;font-weight:400;color:inherit!important}
 .ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 </style>
 <div id="app"></div>
@@ -91,7 +92,7 @@ button:disabled{opacity:.35;cursor:default}
 .fichas{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;border:0;padding:0;margin:0}
 .fichas legend{font:400 20px var(--tit);margin-bottom:8px;padding:0}
 .fichas button{overflow-wrap:anywhere;padding:8px 10px}.fichas button[aria-pressed=true]{background:var(--tinta);color:var(--claro)}
-.fichas small{display:block;font-weight:400;font-size:14px}
+.fichas+h3{margin-top:4px}.fichas small{display:block;font-weight:400;font-size:14px}
 .votos{background:var(--oliva);color:var(--claro);padding:18px;border-radius:6px;text-align:center}.votos b{display:block;font:400 54px/1 var(--tit);margin-bottom:4px}
 /* resultado */
 .vence{background:var(--vinho);color:var(--claro);padding:26px 18px 22px}.vence.g{background:var(--oliva)}.vence>*{max-width:524px;margin-inline:auto}
@@ -111,11 +112,12 @@ dialog h2{font-size:25px}dialog h3{font-size:19px;margin-top:6px}
 </style>
 <dialog id="dlg" aria-labelledby="dlgt"></dialog>
 <script src="cartas.js"></script>
+<script src="hoje.js"></script>
 <script>
 {
 const app=document.getElementById('app'),dlg=document.getElementById('dlg'),CHAVE='chibolete-v1';
 const MIN_POR_N=n=>n<=4?6:n<=6?7:n<=8?8:n<=10?9:10;
-const novo=()=>({tela:'inicio',nomes:['','','',''],espias:0,minutos:0,rodadas:5,rodada:1,primeiro:0,pontos:[],usados:[],r:null});
+const novo=()=>({tela:'inicio',nomes:['','','',''],espias:0,minutos:0,rodadas:5,rodada:1,primeiro:0,pontos:[],usados:[],cats:['biblia'],r:null});
 let S=novo(),erro='',sel={},tique=0,audio=null,trava=null;
 
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -159,14 +161,26 @@ const topo=t=>`<header class="topo"><b>Chibolete</b><span>${t}</span><button dat
 const h1=(t,c='')=>`<h1 tabindex="-1" class="${c}">${t}</h1>`;
 const nomeLocal=l=>l.nome+(l.det?` (${l.det})`:'');
 
+/* ---------- categorias: o grupo marca uma ou mais, e cada uma tem a mesma chance em cada rodada ---------- */
+const daCat=c=>LOCAIS.map((_,i)=>i).filter(i=>LOCAIS[i].cat===c);
+const listaDe=cats=>cats.flatMap(daCat);
+const sorteiaLocal=(usados,cats)=>{let com=cats.filter(c=>daCat(c).some(i=>!usados.includes(i)));if(!com.length){usados=usados.filter(i=>!cats.includes(LOCAIS[i].cat));com=cats}
+const livres=daCat(com[acaso(com.length)]).filter(i=>!usados.includes(i));return{local:livres[acaso(livres.length)],usados}};
+// A dica não segue a categoria do local da rodada, para não entregar nada ao espia.
+const dicasDe=cats=>DICAS.map((_,i)=>i).filter(i=>cats.includes(DICAS[i][1]?'biblia':'hoje'));
+const trocaCat=(cats,c)=>{const n=cats.includes(c)?cats.filter(x=>x!==c):[...cats,c];return n.length?CATEGORIAS.map(x=>x.id).filter(x=>n.includes(x)):null};
+const ajusteCats=(cats,a)=>`<div class="ajuste"><strong>Categorias</strong><div class="cats">${CATEGORIAS.map((c,i)=>`<button ${a}="cat" data-i="${i}" aria-pressed="${cats.includes(c.id)}">${c.nome}<small>${daCat(c.id).length} locais</small></button>`).join('')}</div><small>Marquem uma ou as duas. Mundo de hoje tem lugares comuns, como hospital e praia, para quem não conhece muito a Bíblia.</small></div>`;
+const porGrupo=(cats,f)=>CATEGORIAS.filter(c=>cats.includes(c.id)).map(c=>{const l=daCat(c.id);if(c.id==='hoje')l.sort((a,b)=>LOCAIS[a].nome.localeCompare(LOCAIS[b].nome,'pt-BR'));return (cats.length>1?`<h3>${c.nome}</h3>`:'')+f(l)}).join('');
+const fichasLocais=(cats,a,marcado)=>porGrupo(cats,l=>`<div class="fichas">${l.map(i=>`<button ${a}="local" data-i="${i}" aria-pressed="${marcado===i}">${LOCAIS[i].nome}</button>`).join('')}</div>`);
+
 /* ---------- telas ---------- */
 const T={
 inicio:()=>`${cena()}
-<div class="faixa"><div>${h1('Chibolete')}<p>Um jogo de perguntas e disfarces nas histórias da Bíblia. De 3 a 12 jogadores, com um celular para todos ou cada um no seu.</p></div></div>
+<div class="faixa"><div>${h1('Chibolete')}<p>Um jogo de perguntas e disfarces, nas histórias da Bíblia ou no mundo de hoje. De 3 a 12 jogadores, com um celular para todos ou cada um no seu.</p></div></div>
 <main class="tela"><p class="leve">Leia em voz alta para o grupo:</p>
 <div class="conto"><p>Nos tempos dos juízes, os homens de Gileade guardavam as passagens do rio Jordão.</p>
 <p>Quem jurava não ser inimigo tinha de provar dizendo uma única palavra: Chibolete. Os infiltrados bem que tentavam, mas da boca deles só saía “Sibolete”.</p>
-<p>Hoje, quem guarda a passagem são vocês. Todos estão dentro da mesma história da Bíblia, e cada um sabe o lugar e o seu papel. Quer dizer... quase todos.</p>
+<p>Hoje, quem guarda a passagem são vocês. Todos estão no mesmo lugar, e cada um sabe onde está e qual é o seu papel. Quer dizer... quase todos.</p>
 <p>Um espia se misturou ao grupo. Talvez dois. Ele não sabe onde está, mas vai sorrir, responder e tentar descobrir.</p>
 <p>Não adianta olhar o rosto. Perguntem e escutem: quem não é daqui tropeça na palavra.</p><p class="leve">Juízes 12:5–6</p></div>
 <div class="fim"><button class="pri" data-a="sala">Cada um no seu celular</button><button class="sec" data-a="jogadores">Um celular para todos</button><div class="dupla"><button data-a="regras">Como se joga</button><button data-a="locais">Ver os locais</button></div><a class="outros" href="../">Escolher outro jogo</a></div></main>`,
@@ -175,7 +189,7 @@ jogadores:()=>{const n=N(),k=nEspias();return `<header class="topo"><b>Chibolete
 <p class="leve">Escrevam na ordem em que estão sentados. É essa a ordem para passar o celular.</p>
 <ol class="nomes">${S.nomes.map((v,i)=>`<li><i>${i+1}</i><input id="nome${i}" data-n="${i}" value="${esc(v)}" maxlength="18" autocomplete="off" autocapitalize="words" enterkeyhint="next" aria-label="Nome do jogador ${i+1}" placeholder="Jogador ${i+1}"><button data-a="sobe" data-i="${i}" aria-label="Subir jogador ${i+1}" ${i?'':'disabled'}>${ico('cima')}</button><button data-a="tira" data-i="${i}" aria-label="Remover jogador ${i+1}" ${n>3?'':'disabled'}>${ico('x')}</button></li>`).join('')}</ol>
 <button data-a="mais" ${n<12?'':'disabled'}>${n<12?'Adicionar jogador':'Máximo de 12 jogadores'}</button>
-<section><div class="ajuste"><strong>Espias</strong><div class="passo"><button data-a="esp" data-v="1" aria-pressed="${k===1}" ${n===12?'disabled':''}>1</button><button data-a="esp" data-v="2" aria-pressed="${k===2}" ${n===3?'disabled':''}>2</button></div><small>${n===12?'Com 12 jogadores, são sempre 2 espias.':n===3?'Com 3 jogadores, só dá para ter 1 espia.':n<=6?'Sugestão para até 6 jogadores: 1 espia.':n<=8?'Com 7 ou 8 jogadores, o grupo escolhe. Na primeira vez, usem 1.':'Sugestão a partir de 9 jogadores: 2 espias.'}</small></div>
+<section>${ajusteCats(S.cats,'data-a')}<div class="ajuste"><strong>Espias</strong><div class="passo"><button data-a="esp" data-v="1" aria-pressed="${k===1}" ${n===12?'disabled':''}>1</button><button data-a="esp" data-v="2" aria-pressed="${k===2}" ${n===3?'disabled':''}>2</button></div><small>${n===12?'Com 12 jogadores, são sempre 2 espias.':n===3?'Com 3 jogadores, só dá para ter 1 espia.':n<=6?'Sugestão para até 6 jogadores: 1 espia.':n<=8?'Com 7 ou 8 jogadores, o grupo escolhe. Na primeira vez, usem 1.':'Sugestão a partir de 9 jogadores: 2 espias.'}</small></div>
 <div class="ajuste"><strong>Tempo da rodada</strong><div class="passo"><button data-a="min" data-v="-1" aria-label="Menos tempo">−</button><output>${minutos()} min</output><button data-a="min" data-v="1" aria-label="Mais tempo">+</button></div><small>Sugestão para ${n} jogadores: ${MIN_POR_N(n)} minutos.</small></div>
 <div class="ajuste"><strong>Rodadas</strong><div class="passo"><button data-a="rod" data-v="-1" aria-label="Menos rodadas">−</button><output>${S.rodadas}</output><button data-a="rod" data-v="1" aria-label="Mais rodadas">+</button></div></div></section>
 <div class="fim"><p class="erro" aria-live="polite">${erro}</p><button class="pri" data-a="comecar">Sortear os personagens</button></div></main>`},
@@ -205,10 +219,10 @@ voto:()=>{const v=S.r.voto,q=votosPrecisos(),m=N()-1;return topo(v.final?'O temp
 palpite:()=>{const p=S.r.palpites,outro=p.length?espiasDaRodada().find(i=>i!==p[0].de):-1;
 if(sel.quem==null&&!p.length)return topo('Relógio parado')+`<main class="tela">${h1('Quem se revela como espia?','gr')}<p>Só toque no seu nome se você for espia. A rodada termina com o palpite, certo ou errado.</p><div class="fichas">${S.nomes.map((_,i)=>`<button data-a="revela" data-i="${i}">${nome(i)}</button>`).join('')}</div><div class="fim"><p class="erro" aria-live="polite">${erro}</p><button class="lisa" data-a="volta">Cancelar e voltar ao relógio</button></div></main>`;
 const q=p.length?outro:sel.quem;return topo('Palpite')+`<main class="tela">${p.length?`<p>${nome(p[0].de)} apostou em ${nomeLocal(LOCAIS[p[0].local])}. O outro espia também se revela. Vale repetir o palpite.</p>`:''}${h1(`${nome(q)}, onde vocês estão?`,'gr')}
-<div class="fichas">${LOCAIS.map((l,i)=>`<button data-a="local" data-i="${i}" aria-pressed="${sel.local===i}">${l.nome}</button>`).join('')}</div>
+${fichasLocais(S.cats,'data-a',sel.local)}
 <div class="fim"><p class="erro" aria-live="polite">${erro}</p><button class="pri" data-a="aposta">Confirmar palpite</button></div></main>`},
 
-fim:()=>{const r=S.r,f=r.fim,l=LOCAIS[r.local],es=espiasDaRodada(),ult=S.rodada>=S.rodadas;return `<div class="vence ${f.grupo?'g':''}">${h1(f.titulo)}<p>${f.texto}</p></div><main class="tela"><div><p class="leve">${plural(es.length,'O espia era','Os espias eram')} ${es.map(nome).join(' e ')}. Vocês estavam em:</p><h2 class="gr">${nomeLocal(l)}</h2><p class="leve">${l.ref}</p></div>
+fim:()=>{const r=S.r,f=r.fim,l=LOCAIS[r.local],es=espiasDaRodada(),ult=S.rodada>=S.rodadas;return `<div class="vence ${f.grupo?'g':''}">${h1(f.titulo)}<p>${f.texto}</p></div><main class="tela"><div><p class="leve">${plural(es.length,'O espia era','Os espias eram')} ${es.map(nome).join(' e ')}. Vocês estavam em:</p><h2 class="gr">${nomeLocal(l)}</h2>${l.ref?`<p class="leve">${l.ref}</p>`:''}</div>
 <ul class="quem">${S.nomes.map((_,i)=>{const c=r.papeis[i],p=c.e?null:l.p[c.p];return `<li><h3>${nome(i)}</h3><div class="pt">+${f.ganho[i]}<small>total ${S.pontos[i]}</small></div>${p?`<p><b>${p[0]}.</b> ${p[1]} <span class="leve">${p[2]}${p[3]?`. ${p[3]}.`:''}</span></p>`:'<p class="e"><b>Espia</b></p>'}</li>`}).join('')}</ul>
 <div class="fim"><button class="pri" data-a="${ult?'podio':'outra'}">${ult?'Ver o placar final':`Ir para a rodada ${S.rodada+1}`}</button></div></main>`},
 
@@ -219,8 +233,9 @@ const vai=t=>{S.tela=t;erro='';sel={};mostra()};
 
 /* ---------- janelas ---------- */
 const janela=(t,c)=>{dlg.innerHTML=`<header><h2 id="dlgt">${t}</h2><button data-a="fecha">Fechar</button></header><div>${c}</div>`;dlg.showModal();dlg.scrollTop=0};
-const verLocais=()=>janela(`${LOCAIS.length} locais`,`<ul class="locais">${LOCAIS.map(l=>`<li>${nomeLocal(l)}<small>${l.ref}</small></li>`).join('')}</ul>`);
-const verRegras=()=>janela('Como se joga',`<p>Todos recebem o mesmo local e um personagem que participou daquela história. O espia recebe só o aviso de que é espia.</p>
+const verLocais=(cats=CATEGORIAS.map(c=>c.id))=>janela(`${listaDe(cats).length} locais`,porGrupo(cats,l=>`<ul class="locais">${l.map(i=>LOCAIS[i]).map(l=>`<li>${nomeLocal(l)}${l.ref?`<small>${l.ref}</small>`:''}</li>`).join('')}</ul>`));
+const verRegras=()=>janela('Como se joga',`<p>Todos recebem o mesmo local e um personagem dali. O espia recebe só o aviso de que é espia.</p>
+<h3>Categorias</h3><p>Antes de começar, marquem uma ou as duas. Em Histórias da Bíblia, cada personagem participou daquele relato. Em Mundo de hoje, os lugares são comuns, como hospital, praia e aeroporto. A lista de locais mostra só o que vocês marcaram.</p>
 <h3>O objetivo</h3><p>O grupo quer descobrir o espia. O espia quer ficar escondido até o fim ou descobrir o local.</p>
 <h3>Perguntas</h3><p>Com o relógio andando, o primeiro jogador faz uma pergunta a alguém, chamando pelo nome. Quem responde faz a próxima pergunta, mas não pode devolver para quem acabou de perguntar. Cada pergunta é feita uma vez só, sem insistir. Respondam como o seu personagem responderia.</p>
 <h3>Acusação</h3><p>Cada jogador pode parar o relógio uma vez por rodada e acusar alguém. O suspeito não vota. Com 1 espia, o voto precisa ser unânime. Com 2 espias, pode faltar um voto. Se condenarem, a rodada acaba. Se não, o relógio volta.</p>
@@ -230,8 +245,7 @@ const verRegras=()=>janela('Como se joga',`<p>Todos recebem o mesmo local e um p
 <h3>Com sala, cada um no seu celular</h3><p>Quem abre a sala sorteia os personagens e cuida do relógio. Cada um vê o cartão no próprio celular e pode rever quando quiser. Na votação, todos votam em segredo e o resultado aparece para o grupo de uma vez.</p><p class="leve">Alguns cartões trazem um aviso quando a Bíblia não afirma aquela presença de forma direta. Por reverência, Deus e Jesus não entram no sorteio.</p>`);
 
 /* ---------- partida ---------- */
-const sorteia=()=>{const n=N(),k=nEspias();let livres=LOCAIS.map((_,i)=>i).filter(i=>!S.usados.includes(i));if(!livres.length){S.usados=[];livres=LOCAIS.map((_,i)=>i)}
-const local=livres[acaso(livres.length)];S.usados.push(local);const esp=embaralha(S.nomes.map((_,i)=>i)).slice(0,k),ps=embaralha([0,1,2,3,4,5,6,7,8,9]),ds=embaralha(DICAS.map((_,i)=>i));
+const sorteia=()=>{const n=N(),k=nEspias();const q=sorteiaLocal(S.usados,S.cats),local=q.local;S.usados=[...q.usados,local];const esp=embaralha(S.nomes.map((_,i)=>i)).slice(0,k),ps=embaralha([0,1,2,3,4,5,6,7,8,9]),ds=embaralha(dicasDe(S.cats));
 const total=minutos()*60000;S.r={local,papeis:S.nomes.map((_,i)=>esp.includes(i)?{e:1,d:ds.pop()}:{p:ps.pop()}),visto:S.nomes.map(()=>0),atual:0,total,restante:total,fimEm:0,acusou:S.nomes.map(()=>0),acusacoes:[],voto:null,palpites:[],fim:null};vai('cartao')};
 const comeca=()=>{S.pontos=S.nomes.map(()=>0);S.rodada=1;S.primeiro=acaso(N());sorteia()};
 const para=()=>{const r=S.r;if(r.fimEm){r.restante=Math.max(0,r.fimEm-Date.now());r.fimEm=0}};
@@ -252,10 +266,11 @@ g.forEach((x,i)=>S.pontos[i]+=x);r.fim={titulo,texto,grupo,ganho:g};try{trava?.r
 
 /* ---------- ações ---------- */
 const A={
-inicio:()=>vai('inicio'),sala:()=>modoSala(),jogadores:()=>vai('jogadores'),regras:verRegras,locais:verLocais,fecha:()=>dlg.close(),
+inicio:()=>vai('inicio'),sala:()=>modoSala(),jogadores:()=>vai('jogadores'),regras:verRegras,locais:()=>S.tela==='inicio'?verLocais():verLocais(S.cats),fecha:()=>dlg.close(),
 mais:()=>{if(N()<12)S.nomes.push('');erro='';mostra(false);document.getElementById('nome'+(N()-1)).focus()},
 tira:i=>{S.nomes.splice(i,1);erro='';mostra(false)},sobe:i=>{[S.nomes[i-1],S.nomes[i]]=[S.nomes[i],S.nomes[i-1]];mostra(false)},
-esp:(_,v)=>{S.espias=v;mostra(false)},min:(_,v)=>{S.minutos=Math.min(20,Math.max(1,minutos()+v));mostra(false)},rod:(_,v)=>{S.rodadas=Math.min(LOCAIS.length,Math.max(1,S.rodadas+v));mostra(false)},
+esp:(_,v)=>{S.espias=v;mostra(false)},min:(_,v)=>{S.minutos=Math.min(20,Math.max(1,minutos()+v));mostra(false)},rod:(_,v)=>{S.rodadas=Math.min(listaDe(S.cats).length,Math.max(1,S.rodadas+v));mostra(false)},
+cat:i=>{const n=trocaCat(S.cats,CATEGORIAS[i].id);erro=n?'':'Deixem pelo menos uma categoria marcada.';if(n){S.cats=n;S.rodadas=Math.min(S.rodadas,listaDe(n).length)}const y=scrollY;mostra(false);scrollTo(0,y)},
 comecar:()=>{S.nomes=S.nomes.map(t=>t.trim().replace(/\s+/g,' '));const m=S.nomes.map(t=>t.toLocaleLowerCase('pt-BR')),vz=m.indexOf(''),dp=m.findIndex((t,i)=>t&&m.indexOf(t)!==i);
 if(vz>=0||dp>=0){const i=vz>=0?vz:dp;erro=vz>=0?`Falta o nome do jogador ${i+1}. Escreva ou remova a linha.`:`${nome(i)} aparece duas vezes. Mude um dos nomes.`;mostra(false);const e=document.getElementById('nome'+i);e.classList.add('ruim');e.focus();return}comeca()},
 ant:()=>{if(S.r.atual){S.r.atual--;mostra()}},
@@ -279,7 +294,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.n)
 /* ---------- segurar para ver ---------- */
 // O texto secreto só existe na página enquanto o dedo está na tela.
 const abre=()=>{const ro=document.getElementById('rolo'),pa=document.getElementById('papel');if(!ro||ro.classList.contains('aberto'))return;const r=S.r,c=r.papeis[r.atual],l=LOCAIS[r.local],[q,d,f,av]=c.e?['Espia',...DICAS[c.d]]:l.p[c.p];
-pa.innerHTML=`<small>Local</small><h2>${c.e?'Você não sabe':l.nome}${!c.e&&l.det?`<em>${l.det}</em>`:''}</h2><hr><small>Você é</small><h3 class="${q.length>26?'g':''}">${q}</h3><p>${d}</p><p class="r">${f}</p>${av?`<p class="n">${av}</p>`:''}`;ro.classList.add('aberto');r.visto[r.atual]=1};
+pa.innerHTML=`<small>Local</small><h2>${c.e?'Você não sabe':l.nome}${!c.e&&l.det?`<em>${l.det}</em>`:''}</h2><hr><small>Você é</small><h3 class="${q.length>26?'g':''}">${q}</h3><p>${d}</p>${f?`<p class="r">${f}</p>`:''}${av?`<p class="n">${av}</p>`:''}`;ro.classList.add('aberto');r.visto[r.atual]=1};
 const fecha=()=>{const ro=document.getElementById('rolo');if(!ro?.classList.contains('aberto'))return;ro.classList.remove('aberto');document.getElementById('papel').textContent='';salva()};
 document.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-segura]');if(!b||e.button)return;e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch{}abre()});
 for(const t of['pointerup','pointercancel','lostpointercapture'])document.addEventListener(t,fecha);
@@ -293,7 +308,7 @@ addEventListener('blur',fecha);document.addEventListener('visibilitychange',()=>
 const inicia=d=>{let g=d?.nomes?d:null;if(!g)try{g=JSON.parse(localStorage.getItem(CHAVE))}catch{}if(g?.nomes?.length>=3&&T[g.tela])S={...novo(),...g};if(!S.r&&!['inicio','jogadores'].includes(S.tela))S.tela='inicio';if(S.tela==='jogadores'&&!d?.nomes)S.tela='inicio';mostra(false)};
 // O modo com sala vive em sala.js e usa as mesmas peças desta página.
 const modoSala=()=>{clearInterval(tique);import('./sala.js').then(m=>m.entrada()).catch(()=>{erro='';janela('Sem conexão','<p>Não consegui carregar o modo com sala. Confira sua internet e tente de novo.</p>')})};
-window.Chibolete={app,janela,dlg,esc,nomeLocal,espiga,ico,embaralha,acaso,MIN_POR_N,plural,toca,acorda,verLocais,verRegras,LOCAIS,DICAS,voltar:()=>{clearInterval(tique);S.tela='inicio';mostra()}};
+window.Chibolete={app,janela,dlg,esc,nomeLocal,espiga,ico,embaralha,acaso,MIN_POR_N,plural,toca,acorda,verLocais,verRegras,LOCAIS,DICAS,listaDe,sorteiaLocal,dicasDe,trocaCat,ajusteCats,fichasLocais,CATEGORIAS,voltar:()=>{clearInterval(tique);S.tela='inicio';mostra()}};
 if(/^#[A-Za-z]{4}$/.test(location.hash))modoSala();else inicia();
 }
 </script>
