@@ -59,7 +59,7 @@ button:disabled{opacity:.35;cursor:default}
 .ajuste strong{font:400 19px var(--tit)}.ajuste small{grid-column:1/-1;font-size:15px;color:var(--tinta2)}
 .passo{display:flex;align-items:center}.passo button{width:48px;padding:0;font-size:22px}.passo output{min-width:74px;text-align:center;font-weight:700}
 .passo button[aria-pressed=true]{background:var(--tinta);color:var(--claro)}
-.cats{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}.cats button[aria-pressed=true]{background:var(--tinta);color:var(--claro)}.cats small{display:block;font-weight:400;color:inherit!important}
+.cats{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}.cats button:first-child{grid-column:1/-1}.cats button[aria-pressed=true]{background:var(--tinta);color:var(--claro)}.cats small{display:block;font-weight:400;color:inherit!important}
 .ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 </style>
 <div id="app"></div>
@@ -167,10 +167,12 @@ const listaDe=cats=>cats.flatMap(daCat);
 const sorteiaLocal=(usados,cats)=>{let com=cats.filter(c=>daCat(c).some(i=>!usados.includes(i)));if(!com.length){usados=usados.filter(i=>!cats.includes(LOCAIS[i].cat));com=cats}
 const livres=daCat(com[acaso(com.length)]).filter(i=>!usados.includes(i));return{local:livres[acaso(livres.length)],usados}};
 // A dica não segue a categoria do local da rodada, para não entregar nada ao espia.
-const dicasDe=cats=>DICAS.map((_,i)=>i).filter(i=>cats.includes(DICAS[i][1]?'biblia':'hoje'));
+const dicasDe=cats=>DICAS.map((_,i)=>i).filter(i=>DICAS[i][1]?cats.includes('biblia'):cats.some(c=>c!=='biblia'));
+// "hoje" foi dividida em duas em janeiro de 2027: quem tinha essa escolha guardada fica com as duas.
+const acertaCats=cats=>{const n=(cats||[]).flatMap(c=>c==='hoje'?['dia','passeio']:[c]);const l=CATEGORIAS.map(c=>c.id).filter(c=>n.includes(c));return l.length?l:['biblia']};
 const trocaCat=(cats,c)=>{const n=cats.includes(c)?cats.filter(x=>x!==c):[...cats,c];return n.length?CATEGORIAS.map(x=>x.id).filter(x=>n.includes(x)):null};
-const ajusteCats=(cats,a)=>`<div class="ajuste"><strong>Categorias</strong><div class="cats">${CATEGORIAS.map((c,i)=>`<button ${a}="cat" data-i="${i}" aria-pressed="${cats.includes(c.id)}">${c.nome}<small>${daCat(c.id).length} locais</small></button>`).join('')}</div><small>Marquem uma ou as duas. Mundo de hoje tem lugares comuns, como hospital e praia, para quem não conhece muito a Bíblia.</small></div>`;
-const porGrupo=(cats,f)=>CATEGORIAS.filter(c=>cats.includes(c.id)).map(c=>{const l=daCat(c.id);if(c.id==='hoje')l.sort((a,b)=>LOCAIS[a].nome.localeCompare(LOCAIS[b].nome,'pt-BR'));return (cats.length>1?`<h3>${c.nome}</h3>`:'')+f(l)}).join('');
+const ajusteCats=(cats,a)=>`<div class="ajuste"><strong>Categorias</strong><div class="cats">${CATEGORIAS.map((c,i)=>`<button ${a}="cat" data-i="${i}" aria-pressed="${cats.includes(c.id)}">${c.nome}<small>${daCat(c.id).length} locais</small></button>`).join('')}</div><small>Marquem quantas quiserem. Dia a dia e Passeio e viagem têm lugares de hoje, para quem não conhece muito a Bíblia.</small></div>`;
+const porGrupo=(cats,f)=>CATEGORIAS.filter(c=>cats.includes(c.id)).map(c=>{const l=daCat(c.id);if(c.id!=='biblia')l.sort((a,b)=>LOCAIS[a].nome.localeCompare(LOCAIS[b].nome,'pt-BR'));return (cats.length>1?`<h3>${c.nome}</h3>`:'')+f(l)}).join('');
 const fichasLocais=(cats,a,marcado)=>porGrupo(cats,l=>`<div class="fichas">${l.map(i=>`<button ${a}="local" data-i="${i}" aria-pressed="${marcado===i}">${LOCAIS[i].nome}</button>`).join('')}</div>`);
 
 /* ---------- telas ---------- */
@@ -235,7 +237,7 @@ const vai=t=>{S.tela=t;erro='';sel={};mostra()};
 const janela=(t,c)=>{dlg.innerHTML=`<header><h2 id="dlgt">${t}</h2><button data-a="fecha">Fechar</button></header><div>${c}</div>`;dlg.showModal();dlg.scrollTop=0};
 const verLocais=(cats=CATEGORIAS.map(c=>c.id))=>janela(`${listaDe(cats).length} locais`,porGrupo(cats,l=>`<ul class="locais">${l.map(i=>LOCAIS[i]).map(l=>`<li>${nomeLocal(l)}${l.ref?`<small>${l.ref}</small>`:''}</li>`).join('')}</ul>`));
 const verRegras=()=>janela('Como se joga',`<p>Todos recebem o mesmo local e um personagem dali. O espia recebe só o aviso de que é espia.</p>
-<h3>Categorias</h3><p>Antes de começar, marquem uma ou as duas. Em Histórias da Bíblia, cada personagem participou daquele relato. Em Mundo de hoje, os lugares são comuns, como hospital, praia e aeroporto. A lista de locais mostra só o que vocês marcaram.</p>
+<h3>Categorias</h3><p>Antes de começar, marquem uma ou mais. Em Histórias da Bíblia, cada personagem participou daquele relato. Dia a dia tem lugares como hospital, escola e padaria. Passeio e viagem tem praia, circo e avião. Cada categoria marcada tem a mesma chance de sair. A lista de locais mostra só o que vocês marcaram.</p>
 <h3>O objetivo</h3><p>O grupo quer descobrir o espia. O espia quer ficar escondido até o fim ou descobrir o local.</p>
 <h3>Perguntas</h3><p>Com o relógio andando, o primeiro jogador faz uma pergunta a alguém, chamando pelo nome. Quem responde faz a próxima pergunta, mas não pode devolver para quem acabou de perguntar. Cada pergunta é feita uma vez só, sem insistir. Respondam como o seu personagem responderia.</p>
 <h3>Acusação</h3><p>Cada jogador pode parar o relógio uma vez por rodada e acusar alguém. O suspeito não vota. Com 1 espia, o voto precisa ser unânime. Com 2 espias, pode faltar um voto. Se condenarem, a rodada acaba. Se não, o relógio volta.</p>
@@ -305,10 +307,10 @@ document.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter')fecha()});
 addEventListener('blur',fecha);document.addEventListener('visibilitychange',()=>{if(document.hidden)fecha();else if(S.tela==='rodada'&&S.r?.fimEm)acorda()});
 
 /* ---------- partida guardada neste aparelho ---------- */
-const inicia=d=>{let g=d?.nomes?d:null;if(!g)try{g=JSON.parse(localStorage.getItem(CHAVE))}catch{}if(g?.nomes?.length>=3&&T[g.tela])S={...novo(),...g};if(!S.r&&!['inicio','jogadores'].includes(S.tela))S.tela='inicio';if(S.tela==='jogadores'&&!d?.nomes)S.tela='inicio';mostra(false)};
+const inicia=d=>{let g=d?.nomes?d:null;if(!g)try{g=JSON.parse(localStorage.getItem(CHAVE))}catch{}if(g?.nomes?.length>=3&&T[g.tela])S={...novo(),...g,cats:acertaCats(g.cats)};if(!S.r&&!['inicio','jogadores'].includes(S.tela))S.tela='inicio';if(S.tela==='jogadores'&&!d?.nomes)S.tela='inicio';mostra(false)};
 // O modo com sala vive em sala.js e usa as mesmas peças desta página.
 const modoSala=()=>{clearInterval(tique);import('./sala.js').then(m=>m.entrada()).catch(()=>{erro='';janela('Sem conexão','<p>Não consegui carregar o modo com sala. Confira sua internet e tente de novo.</p>')})};
-window.Chibolete={app,janela,dlg,esc,nomeLocal,espiga,ico,embaralha,acaso,MIN_POR_N,plural,toca,acorda,verLocais,verRegras,LOCAIS,DICAS,listaDe,sorteiaLocal,dicasDe,trocaCat,ajusteCats,fichasLocais,CATEGORIAS,voltar:()=>{clearInterval(tique);S.tela='inicio';mostra()}};
+window.Chibolete={app,janela,dlg,esc,nomeLocal,espiga,ico,embaralha,acaso,MIN_POR_N,plural,toca,acorda,verLocais,verRegras,LOCAIS,DICAS,listaDe,sorteiaLocal,dicasDe,acertaCats,trocaCat,ajusteCats,fichasLocais,CATEGORIAS,voltar:()=>{clearInterval(tique);S.tela='inicio';mostra()}};
 if(/^#[A-Za-z]{4}$/.test(location.hash))modoSala();else inicia();
 }
 </script>

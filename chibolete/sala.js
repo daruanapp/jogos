@@ -8,7 +8,7 @@ import { firebaseConfig } from '../comum/firebase-config.js';
 import { qrcode } from '../comum/qrcode.js';
 import { ligarConversa, desligarConversa } from '../comum/conversa.js';
 
-const { app, janela, dlg, esc, nomeLocal, espiga, ico, embaralha, acaso, MIN_POR_N, plural, toca, acorda, LOCAIS, DICAS, listaDe, sorteiaLocal, dicasDe, trocaCat, ajusteCats, fichasLocais, CATEGORIAS, voltar } = window.Chibolete;
+const { app, janela, dlg, esc, nomeLocal, espiga, ico, embaralha, acaso, MIN_POR_N, plural, toca, acorda, LOCAIS, DICAS, listaDe, sorteiaLocal, dicasDe, acertaCats, trocaCat, ajusteCats, fichasLocais, CATEGORIAS, voltar } = window.Chibolete;
 const LUGARES = 12, MINIMO = 3;
 const $ = (s, r = document) => r.querySelector(s);
 const guarda = {
@@ -29,7 +29,7 @@ const pilhaCartoes = (e = E) => `p${e.partida}r${e.rodada}-cartao`;
 const pilhaVotos = (e = E) => `p${e.partida}r${e.rodada}-voto${e.nv}`;
 const naPartida = () => E.ordem.includes(eu());
 const nEspias = () => E.espias;
-const catsDa = (e = E) => e?.cats || ['biblia'];
+const catsDa = (e = E) => acertaCats(e?.cats);
 const precisos = () => E.ordem.length - E.espias;
 const juntar = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l.at(-1)}`);
 const lerCartao = (t) => { const [a, b, c] = String(t).split('|'); return a === 'e' ? { espia: true, dica: DICAS[+b] } : { espia: false, p: LOCAIS[+c].p[+b], local: +c }; };
